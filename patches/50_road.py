@@ -1,0 +1,67 @@
+"""GB on-road objects' contacts with the player and the GB items (roulette, fire, effects: src/road.s). 20_tracks.py draws the objects and
+writes build/road.json (objects file address, blank type, per slot: entry, kind, GB x,
+half-width, offset in the objects file, type; missile entry offset and types). road.s is chained before hud.s at $c268 (every
+race frame). Item tables: GB 01:55af (16 items per GB racer id, read by the roulette)."""
+import json, os, struct
+
+RACE = 0x99e4b0
+XCLUT = 0x252d0 + 4  # 10_cars.py's area start (its code) + 4: bra.w xclut (src/carpal.s)
+HCRASH = 0x252d0 + 8  # + 8: bra.w hcrash
+FIRECOL = 0x81fb  # fire = C (pad column $f14000, bit 1 active low); B accelerates, A brakes
+GBROM = os.path.join(ROOT, '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
+
+
+def apply(mods):
+    m = mods[RACE]
+    r = json.load(open(os.path.join(ROOT, 'build', 'road.json')))
+    tabs = [cart(b''.join(struct.pack('>HBbHBB', e, kd, gx, off, t, half) for e, kd, gx, half, off, t in sorted(rs))
+                 + bytes.fromhex('ffff')) for rs in r['roads']]
+    gb = open(GBROM, 'rb').read()
+    items = gb[0x55af:0x55af + 128]  # bank 1
+    # GB special surfaces (road.s surf): per course the location's type, then (first, end) entries
+    surfs = [cart(struct.pack('>H', t) + b''.join(struct.pack('>HH', a, b) for a, b in brs) + bytes.fromhex('ffff'))
+             for t, brs in r['surf']]
+    # GB jump profiles (01:651c: one signed byte per frame = the car sprite's y, $80 ends): small hop
+    # (speed < $140), jump, the GB racer id 2's long glide
+    prof = lambda a: gb[a:gb.index(0x80, a) + 1]
+    jumps = cart(prof(0x6534) + prof(0x6546) + prof(0x6598))
+    j1, j2 = len(prof(0x6534)), len(prof(0x6534)) + len(prof(0x6546))
+    # the racers' sprite descriptors (GPU 1P movei at $f03408, 10_cars' relocated list: racer k = entry k)
+    o = 0x12100 + 0xf03408 - 0xf03000 + 2
+    lo, hi = struct.unpack('>HH', m[o - 0x8000:o - 0x7ffc])
+    # GPU $f03570 storew r2,(r15): descriptor +0 (the sprite's height above the road) = word at racer
+    # +$34; the 68000 resets +$34 within the frame, so road.s now writes +0 itself (the jump added)
+    o = 0x12100 + 0xf03570 - 0xf03000
+    assert m[o - 0x8000:o - 0x7ffe].hex() == 'b9e2', m[o - 0x8000:o - 0x7ffe].hex()
+    put(m, o, bytes.fromhex('e400'))  # nop
+    assert m[0xc268 - 0x8000:0xc26a - 0x8000] == bytes.fromhex('4ef9')  # jmp hud (40_hud.py)
+    nxt = struct.unpack('>I', m[0xc26a - 0x8000:0xc26e - 0x8000])[0]
+    assert m[XCLUT - 0x8000:XCLUT - 0x7ffe].hex() == '6000' == m[HCRASH - 0x8000:HCRASH - 0x7ffe].hex()  # bra.w xclut / hcrash (10_cars.py)
+    bolts = gb[0x469a:0x469a + 120]  # bank 1: the lightning's bolt by C1FB 0-119 (01:4555 reads 01:4698 + C1FB + 2)
+    code = cart(asm('road.s', RBASE=RBASE, ROADS=cart(struct.pack('>%dI' % len(tabs), *tabs)), ITEMS=cart(items), OBJS=r['objs'],
+                    BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt, MENDS=cart(struct.pack('>%dI' % len(tabs), *r['mend'])),
+                    MISST=cart(bytes(t for ts in r['miss'] for t in ts)), FIRECOL=FIRECOL, MXOFF=cart(struct.pack('>%dh' % len(r['mxoff']), *r['mxoff'])), CAR=r['car'],
+                    SURFS=cart(struct.pack('>%dI' % len(surfs), *surfs)), JUMPS=jumps, J1=j1, J2=j2, DLIST=hi << 16 | lo, XCLUT=XCLUT,
+                    HCRASH=HCRASH, BOLTT=cart(bolts)))
+    put(m, 0xc26a, struct.pack('>I', code))
+    # road.s mdraw (code + 4) moves the missile entry while the GPU is idle: the VBlank ISR starts the
+    # GPU ($8b3c) then runs road ($c268) while the GPU walks the objects file (the flag waited for at
+    # $8ba8 is set before that walk). The ISR's `move.l #$4080,$f02100` (before the GPU restart) ->
+    # jsr mdraw (which ends with it) / nop / nop
+    assert m[0x8b1e - 0x8000:0x8b28 - 0x8000] == bytes.fromhex('23fc0000408000f02100')
+    put(m, 0x8b1e, struct.pack('>HIHH', 0x4eb9, code + 4, 0x4e71, 0x4e71))
+    # TIME TRIAL (Burnout mode 3, alone): its VBlank ISR ($8f60, from $18fe8[3]) ran Burnout's TIME
+    # TRIAL HUD ($ccd4) instead of $c268: road.s / hud.s never ran, the GB countdown waited forever (race
+    # stuck before the start, no HUD). Now $c268 as the race ISR ($8b10), and the same mdraw hook.
+    assert m[0x8f6e - 0x8000:0x8f78 - 0x8000] == bytes.fromhex('23fc0000408000f02100')
+    put(m, 0x8f6e, struct.pack('>HIHH', 0x4eb9, code + 4, 0x4e71, 0x4e71))
+    assert m[0x8fda - 0x8000:0x8fde - 0x8000] == bytes.fromhex('61003cf8')  # bsr.w $ccd4
+    put(m, 0x8fda, struct.pack('>Hh', 0x6100, 0xc268 - 0x8fdc))  # bsr.w $c268
+    # C = fire: Burnout's pad routine no longer gives C a function ($2054 bits 4-5; st.b (a0,d6.w))
+    assert m[0xa2e0 - 0x8000:0xa2e4 - 0x8000] == bytes.fromhex('33fc81fb') and m[0xa2fa - 0x8000:0xa2fe - 0x8000] == bytes.fromhex('50f06000')
+    put(m, 0xa2fa, bytes.fromhex('4e714e71'))
+    # GB: the player starts last. Burnout's grid ($c230: 7 places, 1 = front .. 7 = back; 8 with
+    # 90_racers.py) gives the player place $20c8 = 4 (set at $bf00 unless 2 players) -> the last
+    assert m[0xbf00 - 0x8000:0xbf06 - 0x8000] == bytes.fromhex('31fc000420c8')  # move.w #4,$20c8.w
+    put(m, 0xbf02, struct.pack('>H', RACERS))
+    print('50_road: on-road objects per slot %s' % [len(rs) for rs in r['roads']])

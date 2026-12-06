@@ -1,111 +1,166 @@
-"""Build the Jaguar cartridge:  python build.py [--norecomp] [--analyze] [--hud] [--diag]
+"""Wacky Races on the Super Burnout engine: ROM builder.
 
-    analysis/gbre.py -> build/analysis/analysis.pkl (disassembly of the GB ROM seeded with the
-    coverage in analysis/coverage; only when missing, or with --analyze) ;
-    recomp68.py + statchain68.py -> gen/*.s ; rmac main.s ; rln (text at $4000, data at $A00000) ;
-    rmac/rln boot.s ; ROM = Univ.bin header + boot stub ($802000) + program image ($802100)
-    + data (dispatch tables, GB ROM) at $A00000.
-Needs: Python 3, JagStudio's rmac, rln, include/JAGUAR.INC and include/Univ.bin (JAGSTUDIO = its
-"buildfiles" directory, default D:\\source_codes\\jagstudio\\buildfiles), and the original GB ROM
-(see analysis/gbrom.py: this directory, its parent, or WACKY_GBROM).
-Output: build/wacky.j64, copied to <parent>/output/Wacky Races (Jaguar).j64 (WACKY_OUTPUT: another
-directory ; --hud: ... [debug HUD].j64).
---sync: deterministic test build (test/sync.ps1); --alldraw / --nodraw / --nogpuline: measurements.
---rdroom=N: the DSP road service asks for log room every N bytes (test of that path; default 768).
---rdram: the DSP road service sends every object tile block by its RAM path (test of that path).
-"""
-import os, sys, subprocess, shutil, re
+Takes the original Super Burnout cart, unpacks its overlay modules, applies our patches, then fills
+the cart extension from $A00000: first the patches' data blobs (cart(), addresses known while
+patching), then the patched modules PACKED like the original ones (`--raw`: stored raw, negative size
+header, for JagMCP whose GPU unpacks slowly); the boot loop's module pointers are redirected there.
+Output: build/wacky.j64 (6 MB) and output/Wacky Races (Jaguar - Burnout engine).j64.
+GB-derived assets (build/car*, build/gb*: PyBoy) are made on the first build and remade when their tool changes."""
+import os, struct, sys, hashlib
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(HERE, 'analysis'))
-import gbrom
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import sbunpack
 
-JS = os.environ.get('JAGSTUDIO', r'D:\source_codes\jagstudio\buildfiles')
-EXE = '.exe' if os.name == 'nt' else ''
-RMAC = os.path.join(JS, 'bin', 'rmac' + EXE)
-RLN = os.path.join(JS, 'bin', 'rln' + EXE)
-INC = os.path.join(JS, 'include')
-BUILD = os.path.join(HERE, 'build')
-OUTPUT = os.environ.get('WACKY_OUTPUT', os.path.join(ROOT, 'output'))
-TEXT_ADDR = 0x4000
-DATA_ADDR = 0xA00000
-ROM_BASE = 0x800000
-ROM_SIZE = 0x400000
-# test / measurement builds: they stay in build/
-TEST_FLAGS = ('--sync', '--alldraw', '--nodraw', '--nogpuline', '--profile', '--rdram')
+ORIG = os.environ.get('BURNOUT_ROM', os.path.join(ROOT, '..', 'Super Burnout (World).j64'))
+ORIG_SHA1 = '9a58bc0c8843fd00a2871c01b91fec206408bf80'
+CART = 0x800000
+CART_SIZE = 0x600000  # 6 MB: the whole ROM1 space ($800000-$DFFFFF); 4 MB until 2026-12-02
+EXT = 0xA00000          # free cart space for our data
+BOOT = (0x99416c, 0x994784)  # boot/main loop code (module pointers live here)
+MODULES = [0x994784, 0x994e08, 0x99e4b0, 0x9d02c0, 0x9dd9b0, 0x9e11cc, 0x9ea89c, 0x9ed678]
 
 
-def run(cmd, log):
-    r = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True)
-    out = (r.stdout or '') + (r.stderr or '')
-    open(os.path.join(BUILD, log), 'w').write(out)
-    errs = [l for l in out.splitlines() if re.search(r'error|Error|undefined|Undefined', l)]
-    if r.returncode != 0 or errs:
-        print('\n'.join(errs[:60]) or out[-3000:])
-        raise SystemExit(f'{cmd[0]} failed ({log})')
-    return out
+def load_modules(rom):
+    os.makedirs(os.path.join(ROOT, 'build', 'mods'), exist_ok=True)
+    mods = {}
+    for a in MODULES:
+        p = os.path.join(ROOT, 'build', 'mods', 'm%06x.bin' % a)
+        if not os.path.exists(p):
+            open(p, 'wb').write(sbunpack.unpack(rom, a)[0])
+        mods[a] = bytearray(open(p, 'rb').read())
+    return mods
+
+
+RMAC = os.path.join(os.environ.get('JAGSTUDIO', r'D:\source_codes\jagstudio'), 'buildfiles', 'bin', 'rmac.exe')
+
+
+def asm(src, **defs):
+    """Assemble src/<src> (68000, .org inside) to raw bytes with rmac -fr."""
+    import subprocess
+    out = os.path.join(ROOT, 'build', os.path.basename(src) + '.bin')
+    cmd = [RMAC, '-fr', '-i' + os.path.join(ROOT, 'src'), '-o', out] + ['-d%s=%d' % kv for kv in defs.items()] + [os.path.join(ROOT, 'src', src)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode or not os.path.exists(out):
+        sys.exit('rmac failed:\n' + r.stdout + r.stderr)
+    return open(out, 'rb').read()
+
+
+def put(mod, addr, data):
+    """Write data into a module image at RAM address addr (modules run at $8000), growing it if needed."""
+    o = addr - 0x8000
+    if o + len(data) > len(mod):
+        mod.extend(b'\0' * (o + len(data) - len(mod)))
+    mod[o:o + len(data)] = data
+
+
+BLOBS = []  # (cart address, data) added by patches with cart()
+BLOB0 = EXT  # blobs from here, the patched modules after them
+
+
+def cart(data):
+    """Store data in the cartridge; returns its cart address (long-aligned)."""
+    a = BLOBS[-1][0] + len(BLOBS[-1][1]) if BLOBS else BLOB0
+    a = (a + 7) & ~7
+    assert a + len(data) <= CART + CART_SIZE, 'cartridge full'
+    BLOBS.append((a, bytes(data)))
+    return a
+
+
+def patch_modules(mods, rom):
+    """Apply patches/*.py in name order: each defines apply(mods); asm/put/cart/ROOT/RACERS and
+    ORIG_ROM (the original Super Burnout cart) are provided."""
+    pdir = os.path.join(ROOT, 'patches')
+    for name in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
+        if name.endswith('.py') and not name.startswith('_'):
+            ns = {'__name__': name[:-3], '__file__': os.path.join(pdir, name), 'asm': asm, 'put': put,
+                  'cart': cart, 'ROOT': ROOT, 'RACERS': RACERS, 'RBASE': RBASE, 'ORIG_ROM': rom}
+            exec(compile(open(os.path.join(pdir, name)).read(), name, 'exec'), ns)
+            ns['apply'](mods)
+
+
+RACERS = 8  # the GB's 8 cars (Burnout races 7 bikes: 90_racers.py makes it 8)
+# the racer structs ($a4 bytes each): Burnout's $6ba0c (7, then other data) moved by 90_racers.py to
+# room for 8 in the old objects file area ($b0426: its first 16 bytes are the night loops')
+RBASE = 0xb0440
+
+
+def stale(out, *tools):
+    """build/<out> missing or older than one of tools/<tools>."""
+    o = os.path.join(ROOT, 'build', out)
+    return not os.path.exists(o) or any(os.path.getmtime(os.path.join(ROOT, 'tools', t)) > os.path.getmtime(o) for t in tools)
+
+
+def gb_assets():
+    """GB race states, car poses of the racers, courses, roadside objects and panoramas (tools/): made
+    when missing or older than their tool (shortcut: a change in a shared module such as gbrace.py does
+    not remake the others' outputs; delete them)."""
+    import subprocess
+    for r in range(8):  # the 8 GB cars
+        if stale(os.path.join('car%s' % (r or ''), 'r4b.png'), 'gbrace.py', 'gbcar.py'):
+            for t in ('gbrace.py', 'gbcar.py'):
+                subprocess.run([sys.executable, os.path.join(ROOT, 'tools', t), str(r)], check=True)
+    for out, t in (('gbtrack/arcade8.bin', 'gbtracks.py'), ('gbground/ramp8.json', 'gbground.py'),
+                   ('gbscene/pan8.png', 'gbscenery.py'), ('gbhud/hud.json', 'gbhud.py'),
+                   ('gbpodium/bg.png', 'gbpodium.py'), ('gbcount/count.json', 'gbcount.py'),
+                   ('gbroadpal/pal8.json', 'gbroadpal.py'), ('gbhills.json', 'gbhills.py'),
+                   ('gbmusic/waves.bin', 'gbmusic.py'), ('gbitems/w.json', 'gbitems.py')):
+        if stale(out, t):
+            subprocess.run([sys.executable, os.path.join(ROOT, 'tools', t)], check=True)
 
 
 def main():
-    os.makedirs(BUILD, exist_ok=True)
-    py = sys.executable
-    for f in (RMAC, RLN, os.path.join(INC, 'JAGUAR.INC'), os.path.join(INC, 'Univ.bin')):
-        if not os.path.isfile(f):
-            raise SystemExit(f'{f} not found: set JAGSTUDIO to the JagStudio "buildfiles" directory')
-    GBROM = gbrom.path()
-    if '--norecomp' not in sys.argv:
-        pkl = os.path.join(BUILD, 'analysis', 'analysis.pkl')
-        if '--analyze' in sys.argv or not os.path.exists(pkl):
-            print('analysis of the GB ROM (analysis/gbre.py)...')
-            subprocess.run([py, os.path.join(HERE, 'analysis', 'gbre.py'), os.path.join(HERE, 'analysis', 'coverage')],
-                           cwd=HERE, check=True, stdout=subprocess.DEVNULL,
-                           env=dict(os.environ, GBRE_OUT=os.path.join(BUILD, 'analysis')))
-        subprocess.run([py, os.path.join(HERE, 'recomp68.py')], cwd=HERE, check=True)
-        subprocess.run([py, os.path.join(HERE, 'statchain68.py')], cwd=HERE, check=True)
-    shutil.copyfile(GBROM, os.path.join(BUILD, 'gbrom.bin'))
-    defs = (['-dPROFILE=1'] if '--profile' in sys.argv else []) + (['-dHUD=1'] if '--hud' in sys.argv else []) + (['-dDIAG=1'] if '--diag' in sys.argv else []) \
-        + (['-dALLDRAW=1'] if '--alldraw' in sys.argv else []) + (['-dALLDRAW=2'] if '--nodraw' in sys.argv else []) \
-        + (['-dNOGPULINE=1'] if '--nogpuline' in sys.argv else []) + (['-dALLDRAW=3'] if '--sync' in sys.argv else []) \
-        + ['-dRDROOM=' + a.split('=')[1] for a in sys.argv if a.startswith('--rdroom=')] \
-        + (['-dRDRAM=1'] if '--rdram' in sys.argv else [])
-    run([RMAC, '-fb', '-i' + INC] + defs + ['-o', 'build/main.o', 'main.s'], 'rmac_main.log')
-    mp = run([RLN, '-z', '-n', '-m', '-a', '%x' % TEXT_ADDR, '%x' % DATA_ADDR, 'x', '-o', 'build/main.bin',
-              'build/main.o'], 'rln_main.log')
-    run([RMAC, '-fb', '-o', 'build/boot.o', 'boot.s'], 'rmac_boot.log')
-    run([RLN, '-z', '-n', '-a', '802000', 'x', 'x', '-o', 'build/boot.bin', 'build/boot.o'], 'rln_boot.log')
-    syms = symbols(mp)
-    img = open(os.path.join(BUILD, 'main.bin'), 'rb').read()
-    text_len = syms['_TEXT_E'] - TEXT_ADDR
-    data_len = syms['_DATA_E'] - DATA_ADDR
-    assert len(img) == text_len + data_len, (len(img), text_len, data_len)
-    boot = bytearray(open(os.path.join(BUILD, 'boot.bin'), 'rb').read())
-    assert len(boot) <= 0x100
-    boot[-4:] = text_len.to_bytes(4, 'big')           # img_size
-    rom = bytearray(b'\xff' * ROM_SIZE)
-    univ = open(os.path.join(INC, 'Univ.bin'), 'rb').read()
-    rom[0:len(univ)] = univ
-    rom[0x2000:0x2000 + len(boot)] = boot
-    rom[0x2100:0x2100 + text_len] = img[:text_len]
-    assert 0x2100 + text_len <= DATA_ADDR - ROM_BASE
-    d0 = DATA_ADDR - ROM_BASE
-    rom[d0:d0 + data_len] = img[text_len:]
-    out = os.path.join(BUILD, 'wacky.j64')
+    os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)
+    gb_assets()
+    rom = bytearray(open(ORIG, 'rb').read())
+    if hashlib.sha1(rom).hexdigest() != ORIG_SHA1:
+        sys.exit('%s is not Super Burnout (World) (SHA-1 %s expected)' % (ORIG, ORIG_SHA1))
+    mods = load_modules(bytes(rom))
+    orig = {a: bytes(m) for a, m in mods.items()}
+    patch_modules(mods, bytes(rom))
+    rom += b'\xff' * (CART_SIZE - len(rom))
+    for a, data in BLOBS:
+        rom[a - CART:a - CART + len(data)] = data
+    blobs_end = BLOBS[-1][0] + len(BLOBS[-1][1]) if BLOBS else BLOB0
+    at = (blobs_end + 7) & ~7
+    for a in MODULES:
+        if mods[a] == orig[a] and '--allraw' not in sys.argv:
+            continue
+        m = mods[a] + b'\0' * (-len(mods[a]) % 4)  # the raw copy moves longs
+        o = at - CART
+        # stored raw: JagMCP unpacks slowly (>600 frames); the race module always (its ~3 s unpack
+        # = a white screen between the course card and the GB start wipe)
+        if a == 0x99e4b0 or '--raw' in sys.argv or '--allraw' in sys.argv:
+            m = struct.pack('>i', -len(m)) + m
+        else:  # packed as the original modules (the game's GPU unpacker)
+            m = sbunpack.pack(bytes(m))
+        assert at + len(m) <= CART + CART_SIZE, 'cartridge full'
+        rom[o:o + len(m)] = m
+        assert sbunpack.unpack(bytes(rom), at)[0][:len(mods[a])] == mods[a], 'module round trip %x' % a
+        # redirect every `move.l #module,(a0)+` (20fc + address) of the boot loop
+        pat = b'\x20\xfc' + struct.pack('>I', a)
+        b0, b1 = BOOT[0] - CART, BOOT[1] - CART
+        n = 0
+        i = rom.find(pat, b0, b1)
+        while i >= 0:
+            rom[i + 2:i + 6] = struct.pack('>I', at)
+            n += 1
+            i = rom.find(pat, i + 6, b1)
+        assert n, 'no pointer to module %x' % a
+        print('module %06x -> %06x (%d bytes, %d refs)' % (a, at, len(m), n))
+        at = (at + len(m) + 7) & ~7
+    # after a 1P race, always the pause-quit path (title module: gbmenu's podium), never Burnout's
+    # results / record name entry: `tst.w $20b0 / beq.w $994324` -> bra.w $9943d6
+    o = 0x9943be - CART
+    assert rom[o:o + 8] == bytes.fromhex('4a7820b06700ff60')
+    rom[o:o + 4] = bytes.fromhex('60000016')
+    out = os.path.join(ROOT, 'build', 'wacky.j64')
     open(out, 'wb').write(rom)
-    # the debug HUD build has its own name
-    if not any(f in sys.argv for f in TEST_FLAGS) and not any(a.startswith('--rdroom=') for a in sys.argv):
-        name = 'Wacky Races (Jaguar) [debug HUD].j64' if '--hud' in sys.argv else 'Wacky Races (Jaguar).j64'
-        if '--diag' in sys.argv:          # real hardware boot diagnostic (stage colours)
-            name = name.replace('(Jaguar)', '(Jaguar) [diag]')
-        os.makedirs(OUTPUT, exist_ok=True)
-        shutil.copyfile(out, os.path.join(OUTPUT, name))
-    open(os.path.join(BUILD, 'symbols.txt'), 'w').write(
-        '\n'.join(f'{v:08x} {k}' for k, v in sorted(syms.items(), key=lambda kv: kv[1])) + '\n')
-    print(f'text {text_len} bytes (${TEXT_ADDR:x}-${TEXT_ADDR + text_len:x}), data {data_len} bytes -> {out}')
-
-
-def symbols(mapout):
-    return {m.group(1): int(m.group(2), 16) for m in re.finditer(r'(\S+)\s+G\s+([0-9A-Fa-f]{8})', mapout)}
+    print(out, hashlib.sha1(rom).hexdigest()[:12], 'blobs to %06x, modules to %06x, %d KB free' % (
+        blobs_end, at, (CART + CART_SIZE - at) // 1024))
+    rel = os.path.join(ROOT, '..', 'output')
+    if os.path.isdir(rel) and '--allraw' not in sys.argv:
+        open(os.path.join(rel, 'Wacky Races (Jaguar - Burnout engine).j64'), 'wb').write(rom)
 
 
 if __name__ == '__main__':
