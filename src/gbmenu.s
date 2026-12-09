@@ -1143,8 +1143,12 @@ card:	move.w	#3,MSONG.w
 	sub.l	(sp),d0
 	cmp.l	#430,d0			; menu3.bin: 430 frames, then its tail loop
 	bcs.s	.lp
+	moveq	#0,d0
+.cdx:	move.w	#-1,MSONG.w		; GB: silent from the jingle's end (PyBoy: 430 frames; the tail
+	tst.w	d0			; loop, a held note, is never heard)
+	bne.s	.nf
 	bsr	fadew			; then it fades out to white (a button skips that too, as the GB)
-.cdx:	addq.l	#4,sp
+.nf:	addq.l	#4,sp
 	bra	go
 
 ; ARCADE qualified: d7 = the podium's 2nd message (PODMSG kind): 4 next challenge, after a

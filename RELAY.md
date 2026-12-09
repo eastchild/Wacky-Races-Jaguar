@@ -96,7 +96,7 @@ Done and verified in JagMCP (not on a real console):
   stored RAW, roadcol: grass by the blitter + road by a pair LUT, WIPES' first 11 frames
   dropped), "BLACK FRAMES FIXED" (hud.s olp) and "WIPE TOP LINES FIXED" (wipe staged, applied by
   olp), "RACE TUNE AFTER THE FLAG", "GB EXPLOSION AND WRECK", "GB ITEM ANIMATIONS (GHOST, W,
-  LIGHTNING)". ROM efc84a3062b8, arcade_check + champ pass.
+  LIGHTNING)", "CARD JINGLE MUTED AT ITS END". ROM 09ebdc45ea35, arcade_check + champ pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
 
@@ -1479,6 +1479,17 @@ Next steps (user's list 2026-11-29, in this order):
      opponent (the GB: the one rival on screen, the others frozen); C1FB not slowed to every 2nd
      frame under the ghost (GB 01:4555); one cloud size (the GPU scales it). Not checked: the
      sound, real hardware, the W / ghost by a real pickup + fire (poked), TIME TRIAL.
+   - CARD JINGLE MUTED AT ITS END (2026-12-09, user: "sur le jingle, la derniere note se joue trop
+     longtemps et part dans les aigus"). menu3.bin (the card's song) plays 430 frames then its tail
+     loop, a held note the GB never plays (PyBoy: silent from 430 to the fade). gbmenu.s card:
+     MSONG = -1 (music.s .mute0) at 430 frames or on a button, then fadew as before. Verified in VJ
+     by GDB (MSONG -1 at the jingle's end). ROM 09ebdc45ea35. Not checked: the sound itself (no
+     audio dump). The user still sees a white screen: VJ's white before the start wipe is ~45
+     frames, as the GB; which white is meant is not known yet.
+     JagMCP (2026-12-09, `--raw` ROM, no keys): hangs at ~frame 1200, in the first menu's trap #1
+     unpack: 68000 waits on $3.w at $c741d6, GPU frozen on `loadb (r16),r0` at $f030fe (LZ
+     back-reference copy, r16 = $105907, valid main RAM): the known JagMCP GPU bus-read stall,
+     not a game bug (nothing changed in that unpack). `--allraw` does not fit the 6 MB cart.
    - JINGLES DONE (2026-12-04, user: "vas-y pour les jingles de course aussi"). GB (bank 1, logged
      in PyBoy from gb_race / gb_prefinish states): 0:00e1 saves the tune ($400c: position + channel
      state, flag $c339), 0:00d2 starts song B of bank $20; at the jingle's end the driver goes on
