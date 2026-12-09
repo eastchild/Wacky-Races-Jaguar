@@ -40,7 +40,10 @@ def wpal(racer):
         p.tick(1, False)
         t = p.memory[0xC1F4]
         assert t, 'W over'
-        pal = gbsprites.obj_palettes(p)[7][1:]
+        # C1F5: its colours 1-3, put in OBJ palette 7 by the car line's raster (00:2255; the
+        # frame's end has other colours there: the black outline turns blue only here)
+        v = [p.memory[0xC1F5 + 2 * j] | p.memory[0xC1F6 + 2 * j] << 8 for j in range(3)]
+        pal = [[(c & 31) * 255 // 31, (c >> 5 & 31) * 255 // 31, (c >> 10 & 31) * 255 // 31] for c in v]
         # (the palette is written for the next frame: keep a C1F4 step's last frame)
         got[t & 15] = pal
     p.stop(False)
