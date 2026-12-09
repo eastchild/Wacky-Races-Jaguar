@@ -96,7 +96,7 @@ Done and verified in JagMCP (not on a real console):
   stored RAW, roadcol: grass by the blitter + road by a pair LUT, WIPES' first 11 frames
   dropped), "BLACK FRAMES FIXED" (hud.s olp) and "WIPE TOP LINES FIXED" (wipe staged, applied by
   olp), "RACE TUNE AFTER THE FLAG", "GB EXPLOSION AND WRECK", "GB ITEM ANIMATIONS (GHOST, W,
-  LIGHTNING)", "CARD JINGLE MUTED AT ITS END". ROM 09ebdc45ea35, arcade_check + champ pass.
+  LIGHTNING)", "CARD JINGLE MUTED AT ITS END", "W COLOURS FIXED", "GB OPPONENTS: THE CONVOY". ROM 113c9bb551f6, arcade_check + champ pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
 
@@ -1490,6 +1490,48 @@ Next steps (user's list 2026-11-29, in this order):
      unpack: 68000 waits on $3.w at $c741d6, GPU frozen on `loadb (r16),r0` at $f030fe (LZ
      back-reference copy, r16 = $105907, valid main RAM): the known JagMCP GPU bus-read stall,
      not a game bug (nothing changed in that unpack). `--allraw` does not fit the 6 MB cart.
+   - W COLOURS FIXED (2026-12-09, user: "le rendu du bonus W ne ressemble pas trop a ce qu'on voit
+     sur GBC"). The GB writes the W colours (C1F5, 3 x 15-bit) into OBJ palette 7 from the car
+     line's raster (00:2255), and its black (colour 3) turns blue too (0,65,197 at step 8); the
+     frame's end holds other values there, so w.json (read at the frame's end) kept it black.
+     gbitems.py wpal reads C1F5. Verified in VJ (hold.py SHIELD / SHKIND): steps 8 and 4 have the
+     GB screen's 3 colours (+-4). arcade_check + champ pass, ROM b25525064854.
+   - GB OPPONENTS: THE CONVOY (2026-12-09, user: "implemente la meme logique des competiteurs que sur
+     GBC", chose the full GB model, one rival shown; complaint: too fast / slow). GB (01:58e1 pacing,
+     01:59ec places / rival, 0:0c3f set up; PyBoy log of a full ARCADE Arkansas race): nobody drives;
+     7 cars C500 steps apart (front = C50F[0]), the rearmost at C50C-C50E (steps << 8; 32 at the
+     start, the player at C1DC 0), speed C50A (1/256 step per frame, the player's speed unit) +-3 per
+     frame towards the pacing list C506 (bank 1: (frames, speed); $ff = two entries: the first when
+     C52B < 3 and C1D7 - $cc00 <= CB54, from the first the second follows; frames 0 = jump), BABY
+     -$40 / KAMIKAZE +$10; > C502 ahead of the player: C50A = $80; > C504 behind: put back there; cap
+     $7000; not during the countdown (C1F0) nor while C518 (the rival hit, 126 frames; the lightning
+     sets it every frame C1FB runs with a rival shown); after the FINISH (C52D $ff) -4 to 0. Place
+     C52B = slot + 2 of the first car ahead (ENDURANCE: the C52C - 1 front slots only), the rival
+     C516 = that car if < $78 steps ahead (FF8A), the only opponent drawn; its lateral C517 = +-$30
+     on the player's side, set while there is none. Order: ARCADE / ENDURANCE 8 ids at 1:FF91 (per
+     location), CHAMPIONSHIP one of 8 at 1:60d6 (FFD3 & 7), the player's id skipped.
+     Jaguar: tools/gbpack.py (new) -> build/gbpack.json (27 courses read at the countdown, lists
+     normalised: (frames, speed), ($ffff, 2 entries), (0, byte offset)); 50_road.py PACKS (36 longs,
+     slot + 9 x set, 0 = TIME TRIAL). road.s `pack` (every race frame, first): set up while CLOCK =
+     0 (S0 = the player's GB step: distance x 5 / 136, i.e. 27.2 units per step as the objects),
+     then the GB's pacing; writes the 7 racers' +$66 / +$24 (distance = (slot step + S0) x 27.2),
+     +$0c (PV x SPK / 10) and +$28: the rival RX, the others the player's x -+ $8000 (Burnout's
+     racer contacts $b852 / $d174 test < $7f00: no contact with a car not shown). Burnout's place
+     $d820, top3 and eprog read those distances (the frame order: $c268 road, $d820, then the AI
+     update $9d02 and the GPU's move: our values are rewritten each frame). vdesc hides every
+     opponent but RIV (HIDEY on descriptors k and k + 8). eshot and the projectile aim at RIV; the
+     lightning hits RIV (pack: zap once, HITT 126 every frame of FREEZE), zap sets HITT 126, PV 0;
+     the FREEZE loop zeroing racers' speeds is gone. Verified in VJ (scratch packlog.py / fzlog.py /
+     endlog.py, B held): ARCADE Arkansas: the convoy follows its list, slowed to $80 when the
+     player lags, places 8 -> 6 = POSN, one rival at the countdown and in the race, on the player's
+     side; ENDURANCE (player held ahead of the last car): 5 eliminations, the rearmost slots first,
+     parked; lightning with a rival: it is hit, the convoy stops 126 frames, the player passes 8 ->
+     5, then +3 per frame again. arcade_check + champ pass (champ: a 2nd run, GDB drop), ROM
+     113c9bb551f6. Shortcuts: the GB's 01:5b26 case (all behind, last passed < 8 steps: C518 kept)
+     simplified (HITT cleared with no rival); CHAMPIONSHIP order picked by the VBlank counter $4;
+     hidden cars still make Burnout's engine sounds; the rival keeps Burnout's car contact (GB
+     01:5d18 bump not ported); the player's Jaguar pace vs GB (B only: the player bumps the sides,
+     8th-6th) not tuned. Not checked: CHAMPIONSHIP places over a full race, real hardware.
    - JINGLES DONE (2026-12-04, user: "vas-y pour les jingles de course aussi"). GB (bank 1, logged
      in PyBoy from gb_race / gb_prefinish states): 0:00e1 saves the tune ($400c: position + channel
      state, flag $c339), 0:00d2 starts song B of bank $20; at the jingle's end the driver goes on

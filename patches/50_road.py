@@ -38,11 +38,20 @@ def apply(mods):
     nxt = struct.unpack('>I', m[0xc26a - 0x8000:0xc26e - 0x8000])[0]
     assert m[XCLUT - 0x8000:XCLUT - 0x7ffe].hex() == '6000' == m[HCRASH - 0x8000:HCRASH - 0x7ffe].hex()  # bra.w xclut / hcrash (10_cars.py)
     bolts = gb[0x469a:0x469a + 120]  # bank 1: the lightning's bolt by C1FB 0-119 (01:4555 reads 01:4698 + C1FB + 2)
+    # the GB opponents' convoy per course (tools/gbpack.py; road.s pack): index slot + 9 x set (20_tracks.py
+    # SETS), 0 = none (TIME TRIAL). +6 = the last step of segment CB54 / 4 (GB C1D7 - $cc00 <= CB54)
+    gp = json.load(open(os.path.join(ROOT, 'build', 'gbpack.json')))
+    packs = [0] * 9
+    for s in ('arcade', 'endurance', 'championship'):
+        for c in gp[s]:
+            o = bytes(c['order'])
+            packs.append(cart(struct.pack('>6H', c['gap'], c['ahead'], c['behind'], (c['cb54'] // 4 + 1) * 120 - 1, c['start'],
+                                          12 + len(o)) + o + struct.pack('>%dH' % len(c['list']), *c['list'])))
     code = cart(asm('road.s', RBASE=RBASE, ROADS=cart(struct.pack('>%dI' % len(tabs), *tabs)), ITEMS=cart(items), OBJS=r['objs'],
                     BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt, MENDS=cart(struct.pack('>%dI' % len(tabs), *r['mend'])),
                     MISST=cart(bytes(t for ts in r['miss'] for t in ts)), FIRECOL=FIRECOL, MXOFF=cart(struct.pack('>%dh' % len(r['mxoff']), *r['mxoff'])), CAR=r['car'],
                     SURFS=cart(struct.pack('>%dI' % len(surfs), *surfs)), JUMPS=jumps, J1=j1, J2=j2, DLIST=hi << 16 | lo, XCLUT=XCLUT,
-                    HCRASH=HCRASH, BOLTT=cart(bolts)))
+                    HCRASH=HCRASH, BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs))))
     put(m, 0xc26a, struct.pack('>I', code))
     # road.s mdraw (code + 4) moves the missile entry while the GPU is idle: the VBlank ISR starts the
     # GPU ($8b3c) then runs road ($c268) while the GPU walks the objects file (the flag waited for at

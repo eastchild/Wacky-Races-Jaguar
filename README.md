@@ -57,7 +57,7 @@ written by Claude Code, directed and play-tested by a human.
   course keeps the Game Boy curves with their strength (`tools/gbtracks.py` reads the courses'
   segment lists; `patches/20_tracks.py` turns them into Super Burnout track data: lap length,
   curves, flat road); each slot still borrows some data of a Super Burnout track (the 9th
-  Germany's), such as the opponents' speeds. The HUD map, the opponents' racing line and speeds, and the roadside objects follow the new
+  Germany's), such as its track routines. The HUD map and the roadside objects follow the new
   layouts. The Game Boy courses are not real closed circuits: left and right turns are
   adjusted by a few percent so that a lap closes, and the HUD map shows a winding path.
 - Done: the Game Boy roadside objects (trees, rocks, signs, huts...) with their colours, placed
@@ -108,9 +108,14 @@ written by Claude Code, directed and play-tested by a human.
   (one big or three small), three homing projectiles that stop the opponent they reach (two
   kinds), the W shield (turbo too, the car's colours cycle to blue), the ghost shield (the car
   blinks), or lightning (bolts strike around the car at the Game Boy's places and times, the
-  opponents stopped for two seconds). As on the Game Boy, an exploding car shows the explosion,
+  rival on screen hit). As on the Game Boy, an exploding car shows the explosion,
   then its wreck on the road, then is back to normal; a hit opponent (projectile or lightning)
   shows a dust cloud, then its wreck.
+- Opponents as on the Game Boy (`tools/gbpack.py`): nobody drives them, a convoy of the 7 cars
+  does, a fixed gap apart, at the speed of each course's Game Boy pacing list (by difficulty),
+  slowed when far ahead of you and brought back when far behind; your place is the number of
+  cars ahead, and only the rival (the first car ahead, if close) is shown, on your side of the
+  road. Hitting the rival (projectile or lightning) stops the whole convoy for about 2 s.
 - Opponents' shots, as on the Game Boy (not in Time Trial): the racer just ahead leaves an oil
   slick (stuns you about 2 s: the car swerves left and right) or a bomb (explodes the car) on
   the road; how often depends on that racer and the difficulty. Shields protect.
@@ -247,7 +252,7 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   (`tools/gbtracks.py` lit les listes de segments des courses ; `patches/20_tracks.py` en fait
   des données de circuit Super Burnout : longueur du tour, virages, route plate) ; chaque
   emplacement emprunte encore quelques données d'un circuit Super Burnout (le 9e celles
-  d'Allemagne), comme la vitesse des adversaires. La carte du HUD, la trajectoire et les vitesses des adversaires et les objets du bord de route
+  d'Allemagne), comme ses routines de circuit. La carte du HUD et les objets du bord de route
   suivent les nouveaux tracés. Les courses Game Boy ne sont pas de vrais circuits fermés : les
   virages à gauche et à droite sont ajustés de quelques pour cent pour que le tour se referme,
   et la carte du HUD montre un tracé sinueux.
@@ -304,10 +309,16 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   l'objet : turbo (un gros ou trois petits), trois projectiles à tête chercheuse qui arrêtent
   l'adversaire atteint (deux sortes), le bouclier W (avec turbo, les couleurs de la voiture
   passent au bleu et reviennent), le bouclier fantôme (la voiture clignote) ou l'éclair (des
-  éclairs frappent autour de la voiture aux places et moments du Game Boy, les adversaires
-  arrêtés deux secondes). Comme sur Game Boy, une voiture qui explose montre l'explosion, puis
+  éclairs frappent autour de la voiture aux places et moments du Game Boy, le rival à l'écran
+  touché). Comme sur Game Boy, une voiture qui explose montre l'explosion, puis
   son épave sur la route, puis redevient normale ; un adversaire touché (projectile ou éclair)
   montre un nuage de poussière, puis son épave.
+- Adversaires comme sur Game Boy (`tools/gbpack.py`) : personne ne les pilote, un convoi des 7
+  voitures le fait, à écart fixe, à la vitesse de la liste d'allure Game Boy de chaque course
+  (selon la difficulté), ralenti quand il est loin devant vous et ramené quand il est loin
+  derrière ; votre place est le nombre de voitures devant, et seul le rival (la première voiture
+  devant, si elle est proche) est affiché, de votre côté de la route. Toucher le rival
+  (projectile ou éclair) arrête tout le convoi environ 2 s.
 - Tirs adverses, comme sur Game Boy (pas en Time Trial) : le pilote juste devant laisse sur la
   route une flaque d'huile (vous étourdit environ 2 s : la voiture zigzague) ou une bombe (fait
   exploser la voiture) ; la fréquence dépend de ce pilote et de la difficulté. Les

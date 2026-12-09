@@ -104,7 +104,8 @@ def gb_assets():
                    ('gbscene/pan8.png', 'gbscenery.py'), ('gbhud/hud.json', 'gbhud.py'),
                    ('gbpodium/bg.png', 'gbpodium.py'), ('gbcount/count.json', 'gbcount.py'),
                    ('gbroadpal/pal8.json', 'gbroadpal.py'), ('gbhills.json', 'gbhills.py'),
-                   ('gbmusic/waves.bin', 'gbmusic.py'), ('gbitems/w.json', 'gbitems.py')):
+                   ('gbmusic/waves.bin', 'gbmusic.py'), ('gbitems/w.json', 'gbitems.py'),
+                   ('gbpack.json', 'gbpack.py')):
         if stale(out, t):
             subprocess.run([sys.executable, os.path.join(ROOT, 'tools', t)], check=True)
 
