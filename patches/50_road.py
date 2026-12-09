@@ -73,4 +73,10 @@ def apply(mods):
     # 90_racers.py) gives the player place $20c8 = 4 (set at $bf00 unless 2 players) -> the last
     assert m[0xbf00 - 0x8000:0xbf06 - 0x8000] == bytes.fromhex('31fc000420c8')  # move.w #4,$20c8.w
     put(m, 0xbf02, struct.pack('>H', RACERS))
+    # GB contacts (road.s bump): Burnout's racer contacts off: the player's ($d174, from $8bd4) and
+    # each AI racer's loop over the others ($b852..$bab6, in the AI update $b708) -> bra.w $baba
+    assert m[0x8bd4 - 0x8000:0x8bd8 - 0x8000] == bytes.fromhex('6100459e')  # bsr.w $d174
+    put(m, 0x8bd4, bytes.fromhex('4e714e71'))
+    assert m[0xb852 - 0x8000:0xb858 - 0x8000] == bytes.fromhex('b3c86700025c')  # cmpa.l a0,a1 / beq.w $bab2
+    put(m, 0xb852, struct.pack('>Hh', 0x6000, 0xbaba - 0xb854) + bytes.fromhex('4e71'))
     print('50_road: on-road objects per slot %s' % [len(rs) for rs in r['roads']])

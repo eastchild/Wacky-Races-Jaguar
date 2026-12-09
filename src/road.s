@@ -52,7 +52,6 @@ SFRM	equ	VARS+66			; .w frame counter (bridge shake)
 OUTM	equ	VARS+70			; .w ENDURANCE: bit k = racer k eliminated (parked behind, stopped)
 EOUT	equ	VARS+74			; .w ENDURANCE: the player eliminated (GB C52D = $fe)
 LASTK	equ	VARS+76			; .w ENDURANCE: the last racer left (eliminated at the next CHECK POINT)
-LCR	equ	VARS+82			; .w CRASH at the last frame
 ESK	equ	VARS+84			; .w opponent's shot on the road: 0 none, 1 oil slick, -1 bomb (GB C522)
 EAIM	equ	VARS+86			; .w the rival's aim frames (GB C519)
 ECD	equ	VARS+88			; .w shot cooldown (GB C51A)
@@ -70,6 +69,12 @@ S0	equ	VARS+144		; .l the player's GB step at the start (his distance / 27.2: th
 PS	equ	VARS+148		; .w the player's GB step from the start (GB C1DC)
 PPL	equ	VARS+150		; .w his place in the convoy (GB C52B)
 PSL	equ	VARS+152		; 7 bytes: the racer of convoy slot 0 (the front) .. 6 (GB C50F)
+RB	equ	VARS+160		; .w the rival shoved: frame 1-$17 | $80 = to the right, 0 = no (GB C51F)
+PB	equ	VARS+162		; .w the player bouncing: 1 to the right, -1 to the left, 0 = no (GB C526)
+PBI	equ	VARS+164		; .w frames since his bounce (GB C527)
+RH	equ	VARS+166		; .w the rival's hop (px), vdesc
+RGAP	equ	VARS+168		; .w the rival's lead on the player, GB steps (GB $77 - FF8A), -1 = none
+GU	equ	EDGE8*256/88		; a GB lateral unit in racer +$28 units (20_tracks.py EDGE)
 GSTEP	equ	27			; position units per GB step (20_tracks.py STEP 0.85 entries)
 STV	equ	640			; lateral move per frame at full steering (measured at full speed)
 PARK	equ	256*32			; ENDURANCE: eliminated racers sit 256 entries behind the player
@@ -113,6 +118,8 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	clr.w	TTPICK
 	clr.l	ESK			; and EAIM
 	clr.w	STUN
+	clr.l	RB			; and PB
+	clr.l	PBI			; and RH
 	bsr	ecd
 	move.l	XLAT,PREVX
 	move.l	SPEED,LASTSP
@@ -146,15 +153,8 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	bsr	eprog
 .ne:	bsr	rules
 	bsr	surf
-.out:	tst.w	CRASH			; a crash Burnout's racers caused (ours ask their own effect): the GB's
-	beq.s	.nc			; racer bump, effect 7 (01:5d9a)
-	tst.w	LCR
-	bne.s	.nc
-	tst.w	SFXQ
-	bne.s	.nc
-	move.w	#$107,SFXQ
-.nc:	move.w	CRASH,LCR
-	bsr	vdesc
+	bsr	bump
+.out:	bsr	vdesc
 	moveq	#-1,d0			; the W shield's colours: GB C1F4 & 15 (C1F4 = SHIELD / 2)
 	tst.w	SHIELD
 	beq.s	.xw
@@ -172,10 +172,10 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 ; (by difficulty; slowed to $80 when too far ahead of the player, put back when too far behind,
 ; stopped while the rival is hit, slowing down after the race), from the start (CLOCK; before it,
 ; set up: GB 0:0c3f). Every frame (01:59ec): the player's place in it (PPL), the rival (RIV: the
-; first car ahead, if within $78 steps: the only opponent shown, vdesc; on the player's side,
-; 48 GB units, as 01:5b33); the 7 racers' distances (+$66 / +$24: Burnout's place $d820, top3 and
-; eprog read them) and speeds follow it, the others sit $8000 aside of the player (Burnout's racer
-; contacts $b852 / $d174 are narrower: no contact with a car not shown, as the GB's).
+; first car ahead, if within $78 steps: the only opponent shown, vdesc; it appears 48 GB units
+; on the other side of the player's, as 01:5b33, then bump and eshot move it); the 7 racers'
+; distances (+$66 / +$24: Burnout's place $d820, top3 and eprog read them), speeds and lateral (RX)
+; follow it (Burnout's racer contacts are off, 50_road.py: only bump's).
 ; GB step s = distance s x 27.2 (20_tracks.py STEP 0.85 entries of 32), from the player's at the start.
 pack:	tst.w	$6e4c0			; TIME TRIAL: alone
 	beq	.e
@@ -301,11 +301,11 @@ pack:	tst.w	$6e4c0			; TIME TRIAL: alone
 	cmp.l	d1,d3
 	ble.s	.pos
 	move.w	#$80,PV			; too far ahead: slowed
-.pos:	tst.w	RIV			; no rival: its side follows the player's (GB 01:5b33)
+.pos:	tst.w	RIV			; no rival: its side, the other of the player's (GB 01:5b33)
 	bne.s	.sd
-	move.l	#EDGE8*256*48/88,d0
+	move.l	#GU*48,d0
 	tst.l	XLAT
-	bgt.s	.sx
+	ble.s	.sx
 	neg.l	d0
 .sx:	move.l	d0,RX
 .sd:	move.l	PK,d5			; the slots from the rearmost (6): d5 = its step << 8
@@ -346,22 +346,13 @@ pack:	tst.w	$6e4c0			; TIME TRIAL: alone
 	divu	#10,d0
 	andi.l	#$ffff,d0
 	move.l	d0,$0c(a1)
-	move.l	XLAT,d0			; not shown: $8000 aside of the player, on the road
-	move.l	#$8000,d1
-	tst.l	d0
-	ble.s	.ax
-	neg.l	d1
-.ax:	add.l	d1,d0
-	cmp.b	(a2,d6.w),d4
-	bne.s	.xx
-	move.l	RX,d0
-.xx:	move.l	d0,$28(a1)
+	move.l	RX,$28(a1)		; (the others are hidden)
 	moveq	#0,d0
 	move.w	(a0),d0
 	lsl.l	#8,d0
 	add.l	d0,d5
 	dbra	d6,.sl
-	tst.w	d3
+	move.w	d3,RGAP
 	bpl.s	.rv
 	move.w	#1,PPL			; none ahead: first
 .rv:	move.w	d4,RIV
@@ -874,8 +865,8 @@ THUNDER: dc.b	116,108,96,84,76,64,52,44,32,24,16,4
 ; 48-112 GB steps ahead and not crashed, aims 48 frames and leaves a shot on the road at its
 ; place (GB effect $0d): an oil slick (ESK 1: STUN 112 frames, effect 9 every 16, steering forced; not for
 ; GB id 4) or a bomb (ESK -1: explosion), met within 8 GB steps and 24 GB units of the car;
-; nothing under a shield, in the air or in a crash. Shortcut: the rival does not steer to the
-; player's line: the shot lands up to 48 GB units nearer it (its 48 aim frames at 1 unit).
+; nothing under a shield, in the air or in a crash. While aiming, the rival steers 1 GB unit per
+; frame to the player's line (01:5c39); not while shoved (bump).
 eshot:	tst.w	STUN
 	beq.s	.fl
 	subq.w	#1,STUN
@@ -931,12 +922,7 @@ eshot:	tst.w	STUN
 	sub.l	DIST,d3
 	tst.w	ECD
 	beq.s	.rdy
-	cmp.w	$214e.w,d5		; its GB id: (1 - car) & 7 (racer $214e drives car 0)
-	bne.s	.car
-	moveq	#0,d5
-.car:	neg.w	d5
-	addq.w	#1,d5
-	andi.w	#7,d5
+	bsr	rgid
 	lea	RATE(pc),a1
 	moveq	#0,d1
 	move.b	(a1,d5.w),d1
@@ -952,10 +938,14 @@ eshot:	tst.w	STUN
 	bne	.na
 	tst.w	$6e(a3)
 	bne.s	.na
+	tst.w	RB
+	bne.s	.na
 	cmp.l	#GSTEP*48,d3
 	ble.s	.na
 	cmp.l	#GSTEP*112,d3
 	bgt.s	.na
+	move.l	#GU,d0
+	bsr	steer
 	addq.w	#1,EAIM
 	cmp.w	#48,EAIM
 	bcs.s	.e
@@ -969,19 +959,7 @@ eshot:	tst.w	STUN
 	moveq	#-1,d1
 .k:	move.w	d1,ESK
 	move.l	$24(a3),ESP
-	move.l	$28(a3),d0		; its x, up to 48 GB units towards the player's
-	move.l	XLAT,d1
-	sub.l	d0,d1
-	move.l	#EDGE8*256*48/88,d2
-	cmp.l	d2,d1
-	ble.s	.lo
-	move.l	d2,d1
-.lo:	neg.l	d2
-	cmp.l	d2,d1
-	bge.s	.xs
-	move.l	d2,d1
-.xs:	add.l	d1,d0
-	move.l	d0,EX
+	move.l	RX,EX			; at its x
 	move.w	#$10d,SFXQ		; GB effect $0d (01:5c8d)
 	rts
 .na:	clr.w	EAIM
@@ -993,6 +971,148 @@ ecd:	move.w	$204a.w,d2		; shot cooldown by difficulty (GB 01:5c58: BABY $ffff, P
 	rts
 ECDS:	dc.w	$ffff,$4000,$1000
 RATE:	dc.b	$80,$18,$30,$10,$40,$38,$28,$20	; cooldown per frame by the rival's GB id (01:6279)
+
+; d5 = a racer -> its GB id: (1 - car) & 7 (racer $214e drives car 0, racer k car k)
+rgid:	cmp.w	$214e.w,d5
+	bne.s	.car
+	moveq	#0,d5
+.car:	neg.w	d5
+	addq.w	#1,d5
+	andi.w	#7,d5
+	rts
+
+; RX d0 towards the player's line (GB 01:5c39 / 5ce2: up when left of it, else down)
+steer:	move.l	RX,d1
+	cmp.l	XLAT,d1
+	blt.s	.up
+	neg.l	d0
+.up:	add.l	d0,d1
+	move.l	d1,RX
+	rts
+
+; contacts with the rival (GB, not in TIME TRIAL; Burnout's are off: 50_road.py). The rival (pack)
+; 0-5 GB steps ahead, within 32 GB units of the player's line, the player on the ground, not
+; bouncing, not a ghost (01:5d29): the lighter car (WGT by GB id, 01:5da8; under the W shield the
+; rival) is pushed away from the other, effect 7. The rival: 23 frames aside and hopping (0:0bbe,
+; tables 0:0cea), within 72 GB units, then free again; the player (01:5d7e, as the bushes'
+; 01:5254): stopped, 14 steps of 4 frames aside and hopping (01:6299, 01:62f6), no contact
+; meanwhile. When 11 GB steps ahead or less, not shoved, the race on, the rival steers 2 GB units
+; per frame to the player's line (01:5cd3). Called after surf (JUMPH, PREVX are this frame's).
+bump:	tst.w	$6e4c0
+	beq	.e
+	clr.w	RH
+	move.w	PB,d2
+	beq.s	.rv
+	move.w	PBI,d1
+	addq.w	#1,PBI
+	move.w	d1,d0
+	lsr.w	#2,d0			; the step
+	cmpi.w	#14,d0
+	bcs.s	.pb
+	clr.w	PB
+	bra.s	.rv
+.pb:	add.w	d0,d0
+	lea	BNC(pc),a1
+	moveq	#0,d3
+	move.b	1(a1,d0.w),d3		; up (GB px)
+	add.w	d3,d3
+	add.w	d3,JUMPH
+	andi.w	#3,d1			; a step's first frame: aside (GB C1E4)
+	bne.s	.rv
+	moveq	#0,d3
+	move.b	(a1,d0.w),d3
+	muls	#GU,d3
+	muls	d2,d3
+	add.l	d3,XLAT
+	add.l	d3,PREVX
+.rv:	move.w	RIV,d5
+	bne.s	.on
+	clr.w	RB			; GB 01:5b40
+	rts
+.on:	tst.w	HITT			; the rival hit: no contact (GB 01:5b56)
+	bne	.e
+	move.w	RB,d0
+	beq.s	.st
+	addq.w	#1,RB			; shoved
+	move.w	d0,d1
+	andi.w	#$7f,d0
+	moveq	#0,d2
+	lea	SHV(pc),a1
+	move.b	(a1,d0.w),d2
+	mulu	#GU,d2
+	tst.b	d1
+	bmi.s	.sr
+	neg.l	d2
+.sr:	add.l	RX,d2
+	cmp.l	#GU*72,d2
+	ble.s	.lo
+	move.l	#GU*72,d2
+.lo:	cmp.l	#-GU*72,d2
+	bge.s	.hi
+	move.l	#-GU*72,d2
+.hi:	move.l	d2,RX
+	moveq	#0,d2
+	move.b	SHY-SHV(a1,d0.w),d2
+	add.w	d2,d2
+	move.w	d2,RH
+	addq.w	#1,d0
+	cmpi.w	#$18,d0
+	bcs	.e
+	clr.w	RB
+	rts
+.st:	tst.w	RESULT
+	bne.s	.ct
+	cmpi.w	#11,RGAP
+	bgt.s	.ct
+	move.l	#GU*2,d0
+	bsr	steer
+.ct:	tst.w	PB			; contact?
+	bne	.e
+	tst.w	JT
+	bne	.e
+	tst.w	CRASH
+	bne	.e
+	cmpi.w	#5,RGAP
+	bgt	.e
+	tst.w	SHIELD
+	beq.s	.ns
+	cmpi.w	#12,SHKIND
+	beq	.e
+.ns:	move.l	XLAT,d0
+	sub.l	RX,d0
+	cmp.l	#GU*32,d0
+	bge	.e
+	cmp.l	#-GU*32,d0
+	blt	.e
+	moveq	#1,d6			; the player right of the rival: pushed right, the rival left
+	tst.l	d0
+	bpl.s	.dr
+	moveq	#-1,d6
+.dr:	move.w	#$107,SFXQ		; GB effect 7 (01:5d9a / 5da4)
+	bsr	rgid
+	bsr	gbid
+	lea	WGT(pc),a1
+	move.b	(a1,d4.w),d0
+	cmp.b	(a1,d5.w),d0
+	bcc.s	.sv			; the player as heavy: the rival
+	tst.w	SHIELD
+	bne.s	.sv			; (only W's left here)
+	move.w	d6,PB
+	clr.w	PBI
+	clr.l	SPEED
+	clr.w	STUN			; (GB C525)
+	rts
+.sv:	moveq	#1,d0
+	tst.w	d6
+	bpl.s	.sl
+	move.w	#$81,d0
+.sl:	move.w	d0,RB
+.e:	rts
+WGT:	dc.b	$60,$70,$40,$10,$80,$30,$20,$50	; by GB id (01:5da8)
+SHV:	dc.b	0,2,2,4,4,4,4,2,4,1,4,3,3,4,4,3,3,4,3,2,1,1,1,1	; the rival shoved: aside (0:0cea)
+SHY:	dc.b	0,3,3,5,5,5,6,6,6,6,7,7,7,7,7,6,6,6,6,5,5,5,3,3	; and up (- 0:0ceb)
+BNC:	dc.b	0,4,4,7,4,8,4,7,3,4,2,4,1,0,4,1,4,1,3,0,3,0,2,0,1,0,0,0	; the player's bounce: aside,
+	.even				; up by step (01:62f6: the 1st aside unused)
 
 ; projectile: moves ahead, homes on the rival (pack), hits it
 missile: subq.w	#1,MT
@@ -1321,7 +1441,7 @@ vdesc:	moveq	#0,d1			; the player's car hidden: a bolt on it (GB 01:4555), the g
 	move.w	JUMPH,(a4)
 	add.w	d1,(a4)
 	bra.s	.put
-.op:	moveq	#0,d3			; an opponent: shown if the rival (pack), on both paths
+.op:	move.w	RH,d3			; an opponent: shown if the rival (pack; its hop: bump), on both paths
 	tst.w	$6e4c0
 	beq.s	.sh
 	moveq	#7,d4
@@ -1329,8 +1449,8 @@ vdesc:	moveq	#0,d1			; the player's car hidden: a bolt on it (GB 01:4555), the g
 	cmp.w	RIV,d4
 	beq.s	.sh
 	move.w	#HIDEY,d3
-	add.w	d3,d0
-.sh:	movea.l	28(a1),a4
+.sh:	add.w	d3,d0
+	movea.l	28(a1),a4
 	move.w	d3,(a4)
 .put:	move.w	d0,(a3)
 .nx:	lea	$a4(a2),a2

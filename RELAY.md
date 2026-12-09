@@ -96,7 +96,7 @@ Done and verified in JagMCP (not on a real console):
   stored RAW, roadcol: grass by the blitter + road by a pair LUT, WIPES' first 11 frames
   dropped), "BLACK FRAMES FIXED" (hud.s olp) and "WIPE TOP LINES FIXED" (wipe staged, applied by
   olp), "RACE TUNE AFTER THE FLAG", "GB EXPLOSION AND WRECK", "GB ITEM ANIMATIONS (GHOST, W,
-  LIGHTNING)", "CARD JINGLE MUTED AT ITS END", "W COLOURS FIXED", "GB OPPONENTS: THE CONVOY". ROM 113c9bb551f6, arcade_check + champ pass.
+  LIGHTNING)", "CARD JINGLE MUTED AT ITS END", "W COLOURS FIXED", "GB OPPONENTS: THE CONVOY", "GB CONTACTS". ROM 8935faf362d5, arcade_check + champ pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
 
@@ -1309,7 +1309,7 @@ Next steps (user's list 2026-11-29, in this order):
      (01:5d18, the player against the rival C517): effect 7. Port: road.s at `.out` (each frame,
      after hit / items / surf): the player's CRASH rising (LCR = VARS+82, CRASH at the last frame)
      with no effect asked this frame (ours: boom / lava ask $0c first; $d4b6 sets +$6e at once)
-     -> SFXQ $107: Burnout's racer collisions; missile hit -> $10c / $113 by MK; SFX + 19
+     -> SFXQ $107: Burnout's racer collisions (removed 2026-12-09: GB CONTACTS); missile hit -> $10c / $113 by MK; SFX + 19
      (gbmusic.py / 60_music.py; sfx19 18 frames, waves unchanged). Opponents' shots: see
      OPPONENTS' SHOTS.
      Verified in Virtual Jaguar (scratch jhit.py): a forced player crash (+$6e = $e1) plays the
@@ -1515,8 +1515,8 @@ Next steps (user's list 2026-11-29, in this order):
      slot + 9 x set, 0 = TIME TRIAL). road.s `pack` (every race frame, first): set up while CLOCK =
      0 (S0 = the player's GB step: distance x 5 / 136, i.e. 27.2 units per step as the objects),
      then the GB's pacing; writes the 7 racers' +$66 / +$24 (distance = (slot step + S0) x 27.2),
-     +$0c (PV x SPK / 10) and +$28: the rival RX, the others the player's x -+ $8000 (Burnout's
-     racer contacts $b852 / $d174 test < $7f00: no contact with a car not shown). Burnout's place
+     +$0c (PV x SPK / 10) and +$28 = RX for all (since GB CONTACTS; before: the others at the
+     player's x -+ $8000, out of Burnout's racer contacts). Burnout's place
      $d820, top3 and eprog read those distances (the frame order: $c268 road, $d820, then the AI
      update $9d02 and the GPU's move: our values are rewritten each frame). vdesc hides every
      opponent but RIV (HIDEY on descriptors k and k + 8). eshot and the projectile aim at RIV; the
@@ -1529,9 +1529,39 @@ Next steps (user's list 2026-11-29, in this order):
      5, then +3 per frame again. arcade_check + champ pass (champ: a 2nd run, GDB drop), ROM
      113c9bb551f6. Shortcuts: the GB's 01:5b26 case (all behind, last passed < 8 steps: C518 kept)
      simplified (HITT cleared with no rival); CHAMPIONSHIP order picked by the VBlank counter $4;
-     hidden cars still make Burnout's engine sounds; the rival keeps Burnout's car contact (GB
-     01:5d18 bump not ported); the player's Jaguar pace vs GB (B only: the player bumps the sides,
+     hidden cars still make Burnout's engine sounds; the rival on the player's side (wrong: fixed
+     by GB CONTACTS, as its contacts); the player's Jaguar pace vs GB (B only: the player bumps the sides,
      8th-6th) not tuned. Not checked: CHAMPIONSHIP places over a full race, real hardware.
+   - GB CONTACTS (2026-12-09, user: "porte les collisions de la version GBC sur cette version, pense
+     aussi a retirer le code qui ne sert plus"). GB: 01:5b33 the rival (none shown) at C517 = $d0 if
+     C1E6 < 0 else $30: the OTHER side of the player's (player x = -C1E6; the convoy port had it on
+     the same side). 01:5d18 each frame unless C518: C51F (rival shoved) != 0 -> +1, cleared at $18
+     & $7f; else no contact while C526 (player bouncing) / C534 (jump) / C1FF / C1F3 (ghost), the
+     rival 0-5 steps ahead (FF8A >= $72), d = px - C517 + $20 in [0, $40): c = $81 if d < $20 else
+     $01; weights 01:5da8 by GB id ($60 $70 $40 $10 $80 $30 $20 $50): player >= rival or C1F4 (W)
+     -> C51F = c, else the player bounces (5d7e, as the bushes' 5254: C526 = c, C527 = $62f6, C525
+     = 0, C1E1-4 = 0); effect 7 both. 0:0bbe while C51F: C517 += 0:0cea[2 x C51F & $7f] (0:0d1a,
+     the same > 0, when bit 7: away from the player), clamped +-$48; the byte after = the sprite's
+     hop (-3..-7). 01:6299 the bounce: 4-byte steps from 1:62f6, the next every 4 frames (FF9E &
+     3), ends at a byte 0 (14 steps); its 3rd byte -> C1E4 (aside, away from the rival) on a step's
+     first frame, its 4th the car sprite's hop. 01:5cd3: not shoved, C52D 0, FF8A >= $6c (<= 11
+     steps): C517 +-2 to the player's x; 01:5c39 the same +-1 while aiming a shot.
+     Jaguar: 50_road.py turns Burnout's racer contacts off: $8bd4 `bsr.w $d174` (player vs
+     racers) -> nops, $b852 (each AI racer's loop over the others in $b708) -> `bra.w $baba` + nop
+     (its movem pop at $bb26 still runs). road.s `bump` (after surf; not in TIME TRIAL): RB / PB /
+     PBI / RH / RGAP (VARS+160..169; RGAP = pack's d3, the rival's lead in steps), GU = a GB
+     lateral unit = EDGE8 x 256 / 88 (628). Tables in road.s (WGT, SHV, SHY, BNC). Player bounce:
+     SPEED 0, STUN 0, JUMPH += 2 x hop, XLAT and PREVX += push x GU x PB. Rival: RX, RH (vdesc adds
+     it to the rival's descriptors). eshot: aim steering +-GU, the shot at RX (the old 48-unit
+     clamp shortcut gone), no aim while shoved; `rgid` (racer -> GB id) shared. Removed: road's
+     `.out` CRASH -> $107 block and LCR, pack's hidden cars $8000 aside (all at RX now).
+     Verified in VJ (scratch bumplog.py, long.json, B held, ARCADE): the rival appears opposite
+     the player, steers to him from 11 steps, 5 contacts: 4 rival shoves (RB $01 / $81 by side, hop
+     RH), 1 player bounce (speed 0, pushed aside, the rival drives off); arcade_check + champ pass
+     (champ on its 2nd run: GDB drop), ROM 8935faf362d5. Shortcuts: the bounce's / shove's sprite
+     frames (1:62f6 bytes 0-1, the car turned) not ported; the player's push stops at Burnout's
+     road edge; the C519 aim count of 5cfb (resets the cooldown by difficulty) not ported; C1FF
+     and C52F ignored. Not checked: the W / ghost cases, ENDURANCE, real hardware.
    - JINGLES DONE (2026-12-04, user: "vas-y pour les jingles de course aussi"). GB (bank 1, logged
      in PyBoy from gb_race / gb_prefinish states): 0:00e1 saves the tune ($400c: position + channel
      state, flag $c339), 0:00d2 starts song B of bank $20; at the jingle's end the driver goes on

@@ -114,8 +114,12 @@ written by Claude Code, directed and play-tested by a human.
 - Opponents as on the Game Boy (`tools/gbpack.py`): nobody drives them, a convoy of the 7 cars
   does, a fixed gap apart, at the speed of each course's Game Boy pacing list (by difficulty),
   slowed when far ahead of you and brought back when far behind; your place is the number of
-  cars ahead, and only the rival (the first car ahead, if close) is shown, on your side of the
-  road. Hitting the rival (projectile or lightning) stops the whole convoy for about 2 s.
+  cars ahead, and only the rival (the first car ahead, if close) is shown; it appears on the other
+  side of the road and steers towards you when close. Hitting the rival (projectile or lightning)
+  stops the whole convoy for about 2 s.
+- Collisions with the rival as on the Game Boy: the lighter car (each racer has its Game Boy
+  weight; with the W shield, always the rival) is knocked aside with a hop; knocked, your car
+  stops and bounces away for about 1 s. Super Burnout's own collisions between vehicles are off.
 - Opponents' shots, as on the Game Boy (not in Time Trial): the racer just ahead leaves an oil
   slick (stuns you about 2 s: the car swerves left and right) or a bomb (explodes the car) on
   the road; how often depends on that racer and the difficulty. Shields protect.
@@ -317,8 +321,13 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   voitures le fait, à écart fixe, à la vitesse de la liste d'allure Game Boy de chaque course
   (selon la difficulté), ralenti quand il est loin devant vous et ramené quand il est loin
   derrière ; votre place est le nombre de voitures devant, et seul le rival (la première voiture
-  devant, si elle est proche) est affiché, de votre côté de la route. Toucher le rival
-  (projectile ou éclair) arrête tout le convoi environ 2 s.
+  devant, si elle est proche) est affiché ; il apparaît de l'autre côté de la route et se
+  rabat vers vous quand il est proche. Toucher le rival (projectile ou éclair) arrête tout le
+  convoi environ 2 s.
+- Collisions avec le rival comme sur Game Boy : la voiture la plus légère (chaque pilote a son
+  poids Game Boy ; avec le bouclier W, toujours le rival) est projetée de côté avec un saut ;
+  projetée, votre voiture s'arrête et rebondit environ 1 s. Les collisions entre véhicules de
+  Super Burnout sont coupées.
 - Tirs adverses, comme sur Game Boy (pas en Time Trial) : le pilote juste devant laisse sur la
   route une flaque d'huile (vous étourdit environ 2 s : la voiture zigzague) ou une bombe (fait
   exploser la voiture) ; la fréquence dépend de ce pilote et de la difficulté. Les
