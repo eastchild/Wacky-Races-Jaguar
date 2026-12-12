@@ -1623,6 +1623,21 @@ Next steps (user's list 2026-11-29, in this order):
      Places 4+ checked (user): GB shows nothing for 4-8 (PyBoy, C52B forced 1-8, frame 160); VJ
      place=4 / place=8 + warp: no image, stop, wipe, podium with "Try again?" (its 1st text said
      FIRST: place= forces RESULT only, RPOS stays Burnout's real place 1). No change needed.
+   - W VANISHES AT THE CAR (2026-12-12, user: on the GB a picked W disappears, not here). GB
+     (PyBoy, gb_race.state, A held, centred): road objects are freed at distance $78 (passed: the
+     entry e 20_tracks.py gives them) but the contact window 01:50dd is $70-$77: the W vanishes
+     at distance $70 (112), as it reaches the car's front, 8 GB steps (6.8 entries) before e. The
+     port tested contacts at the player's entry = e: the W went on under / beside the car ~7
+     entries before it was blanked. road.s: the contact loop uses the player's entry + HLEAD (7)
+     (also LASTE / the start skip: same shift), so every road-object contact (W, pyramids,
+     vehicles, bushes, posts, ramp, CHECK POINT) comes 8 GB steps earlier, as on the GB.
+     Found with it: `find` matched the objects-file entry by its entry value, and the idle
+     missile entry (DIST + CAR + MLEAD, blank, sorted) can hold the same value as the W next to
+     it: the missile slot got blanked, the W stayed (arcade_check's W check failed). find now
+     takes offset + 6 when the table offset >= MOFF (the missile slot), which is exact.
+     Test tool: vj_ram.py `lat=V` (car lateral held; the W at GB x -48 = lat -30161). Verified:
+     arcade_check (W blanked, type 114 with its x) + champ pass, ROM 65a80cec60e4. Not checked on
+     screen frame by frame (VJ stops jitter by several entries; the car sprite hides a centred W).
    - JINGLES DONE (2026-12-04, user: "vas-y pour les jingles de course aussi"). GB (bank 1, logged
      in PyBoy from gb_race / gb_prefinish states): 0:00e1 saves the tune ($400c: position + channel
      state, flag $c339), 0:00d2 starts song B of bank $20; at the jingle's end the driver goes on

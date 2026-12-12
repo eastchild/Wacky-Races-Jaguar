@@ -3,6 +3,7 @@
 the race (lap, player's entry, lateral, speed, crash timer, TIME, place), road.s (item, roulette,
 turbo, shield, freeze, projectile), the result and the menu state. Options (act once the race runs):
   centre    keep the car on the road's centre (+$28 = 0, written as often as possible)
+  lat=V     keep the car's lateral +$28 at V (as centre)
   item=N    give item N ready (HELD = N, ROUL = $80) whenever none is held
   stop=E    stop the car once it reaches entry E (and keep it there: GB comparisons)
   tout      TIME = 2 (the TIME-out rule)        warp   the player just before the line
@@ -35,6 +36,8 @@ def main():
         while time.time() - t0 < secs:
             if 'centre' in opt:
                 wr(RB + 0x28, 0)
+            if 'lat' in opt:  # racer +$28 (GB lateral g = -(+$28) x 88 / EDGE: g -48 = 30161)
+                wr(RB + 0x28, int(opt['lat']))
             if 'place' in opt and struct.unpack('>H', rd(0x2154, 2))[0] not in (0, 255, int(opt['place'])):
                 wr(0x2154, int(opt['place']), 2)
             lap, = struct.unpack('>h', rd(RB + 0x66, 2))

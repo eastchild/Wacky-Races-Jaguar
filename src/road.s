@@ -27,7 +27,11 @@
 	.org	0
 VARS	equ	RVARS			; after hud.s's (free race RAM); +6 HELD, +68 LEFT, +72 EPOS, +78 TTF: ram.inc
 PTR	equ	VARS			; .l next table entry
-LASTE	equ	VARS+4			; .w player's entry at the last frame
+LASTE	equ	VARS+4			; .w player's entry (+ HLEAD) at the last frame
+; GB contacts (01:50dd) happen at distance $70-$77, 8 GB steps before an object passes the car ($78:
+; the entry e 20_tracks.py gives it): tested at the player's entry + 8 x 0.85 entries (was at e: a
+; W went on under the car before it vanished)
+HLEAD	equ	7
 ROUL	equ	VARS+8			; .w GB C1F1
 RIDX	equ	VARS+10			; .w GB C1F2
 BOOST	equ	VARS+12			; .w turbo frames (GB C1D0)
@@ -111,6 +115,7 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	bsr	finish
 	move.l	DIST,d1
 	lsr.l	#5,d1			; player's entry
+	addq.w	#HLEAD,d1		; + the GB's contact lead (objects reached HLEAD entries before e)
 	tst.w	LAP
 	bpl.s	.run
 	tst.w	RESULT			; the race left (racers reset): TOUT kept (hud.s: the wipe, white)
@@ -600,15 +605,15 @@ top3:	move.w	POSN,RPOS
 	rts
 
 ; a0 = table entry -> a2 = its objects file entry. The missile entry starts after every object;
-; each object it moves back past sits 6 bytes higher.
+; each object it moves back past sits 6 bytes higher: those from its place MOFF on (not by the
+; entry value: the missile entry takes the same values, a W picked next to it blanked the missile)
 find:	move.w	4(a0),d0
-	lea	OBJS,a2
+	cmp.w	MOFF,d0
+	bcs.s	.ok
+	addq.w	#6,d0
+.ok:	lea	OBJS,a2
 	adda.w	d0,a2
-	move.w	(a2),d0
-	cmp.w	(a0),d0
-	beq.s	.ok
-	addq.l	#6,a2
-.ok:	rts
+	rts
 
 ; a0 = the table: the FINISH banner (kind 6, the last entry, at n - 1 = right ahead of the grid) is
 ; blank before the line (the GB shows none at the start), its type after it
