@@ -100,10 +100,11 @@ Done and verified in JagMCP (not on a real console):
   LIGHTNING)", "CARD JINGLE MUTED AT ITS END", "W COLOURS FIXED", "GB OPPONENTS: THE CONVOY", "GB CONTACTS". ROM 8935faf362d5, arcade_check + champ pass.
   Latest (2026-12-12, item 7 "GB END OF RACE"): Burnout's end-of-race animation replaced by the
   GB's (1ST / 2ND / 3RD, not in TIME TRIAL; the car stops, the wipe, white, podium), places 1-8,
-  TIME TRIAL and the ENDURANCE win verified, ROM be032d4e37a1.
+  TIME TRIAL and the ENDURANCE win verified; then "W VANISHES AT THE CAR" (road-object contacts
+  8 GB steps earlier as the GB, find by MOFF), ROM 65a80cec60e4, arcade_check + champ pass.
   Committed (branch feat/super_burnout_engine, not pushed): 2026-12-09 212b537 card jingle,
-  16849fa W colours, 8bd803a convoy, f39c3e0 GB contacts; 2026-12-12 746f5f6 GB end of race
-  (+ this status line); working tree clean after it.
+  16849fa W colours, 8bd803a convoy, f39c3e0 GB contacts; 2026-12-12 746f5f6 GB end of race,
+  c1b9402 W contact timing (+ this status line); working tree clean after it.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
