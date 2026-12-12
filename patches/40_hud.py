@@ -115,6 +115,29 @@ def bolt(white, p2):
     return dict(BIMG=cart(img), BLEN=len(img), BOT=cart(b''.join(bot)), BCOL=rgb16(blues[0]) << 16 | rgb16(blues[1]))
 
 
+def places(cm, p2):
+    """GB "1ST" / "2ND" / "3RD" from the line to the wipe (tools/gbcount.py places) for hud.s place:
+    PIMG (the 3 images, 8 bpp, rows padded to phrases: copied into CDB, free after the countdown), PLEN,
+    POT (3 x 24 bytes: CDOBJ per place, LINK = STOP), POTW (the same linked to the wipe's WOBJ: drawn
+    below it). Colours: black and orange, both shared HUD colours."""
+    d = os.path.join(ROOT, 'build', 'gbcount')
+    at = json.load(open(os.path.join(d, 'places.json')))
+    img, pot, potw = b'', b'', b''
+    for k, (x, y) in enumerate(at, 1):
+        im = Image.open(os.path.join(d, 'place%d.png' % k)).convert('RGBA')
+        w = -(-im.width // 8) * 8
+        a = CDB + len(img)
+        img += b''.join(bytes(cm[im.getpixel((i, j))[:3]] if i < im.width and im.getpixel((i, j))[3] else 0
+                              for i in range(w)) for j in range(im.height))
+        q1 = (XPOS + round(x * HS / 32)) | 3 << 12 | 1 << 15 | (w // 8) << 18 | (w // 8) << 28 | 1 << 47
+        for link in (STOP, WOBJ):
+            q0 = (a >> 3) << 43 | (link >> 3) << 24 | im.height << 14 | (YPOS + 2 * round(y * VS / 32)) << 3 | 1
+            q = struct.pack('>QQQ', q0, q1, p2)
+            pot, potw = (pot + q, potw) if link == STOP else (pot, potw + q)
+    assert len(img) <= CDW * CDH and len(img) % 4 == 0, len(img)
+    return dict(PIMG=cart(img), PLEN=len(img), POT=cart(pot), POTW=cart(potw))
+
+
 def race_start(m, cdstart):
     """GB start (user 2026-11-30): no camera fly-in, no "ready, set, go" voice, the GB's 3 2 1, no
     burnout at the start."""
@@ -199,7 +222,7 @@ def apply(mods):
                 TSTART=cart(bytes(v for t in TSTART for v in t)), KMHK=cart(struct.pack('>2H', *KMHK)),
                 ITEMT=longs(itiles), ICOLS=cart(struct.pack('>32H', *(rgb16(c) for c in icols))),
                 **countdown(cd, cdims, {**cmap, **{c: ICON + i for i, c in enumerate(cdown)}}), **wipe(p1, p2),
-                **bolt(cmap[(248, 248, 248)], p2))
+                **bolt(cmap[(248, 248, 248)], p2), **places(cmap, p2))
     code = cart(asm('hud.s', RBASE=RBASE, **syms))
     race_start(m, code + 4)
     assert m[0xc268 - 0x8000:0xc26e - 0x8000] == bytes.fromhex('2c79000c1ae0')  # movea.l $c1ae0,a6

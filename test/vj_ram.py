@@ -7,6 +7,8 @@ turbo, shield, freeze, projectile), the result and the menu state. Options (act 
   stop=E    stop the car once it reaches entry E (and keep it there: GB comparisons)
   tout      TIME = 2 (the TIME-out rule)        warp   the player just before the line
   notime    TIME kept at 99 (long tests)
+  alone     ENDURANCE: the player the last racer left (a win at the line)
+  place=N   RESULT = N as soon as it is set (the place at the line)
   qual      RESULT = 2 (qualified)              cup    $2146 = 3 (the challenge's last course)
   tp        after a shot, opponent 1 is put 60 entries ahead, centred
 Garbage values (lap -30584) = the race module is not loaded (menus)."""
@@ -33,6 +35,8 @@ def main():
         while time.time() - t0 < secs:
             if 'centre' in opt:
                 wr(RB + 0x28, 0)
+            if 'place' in opt and struct.unpack('>H', rd(0x2154, 2))[0] not in (0, 255, int(opt['place'])):
+                wr(0x2154, int(opt['place']), 2)
             lap, = struct.unpack('>h', rd(RB + 0x66, 2))
             pos, = struct.unpack('>i', rd(RB + 0x24, 4))
             if lap == 0 and 'stop' in opt and int(opt['stop']) <= pos >> 5 < int(opt['stop']) + 300:
@@ -56,6 +60,9 @@ def main():
                 continue
             if 'item' in opt and v[2] == 0:
                 wr(0x161e26, int(opt['item']) << 16 | 0x80)
+            if 'alone' in opt:  # ENDURANCE: the 7 others eliminated (road.s LEFT, OUTM)
+                wr(0x161e20 + 68, 1, 2)
+                wr(0x161e20 + 70, 0xfe, 2)
             if 'notime' in opt:
                 wr(0x161e0c, 99, 2)
             if 'tout' in opt and struct.unpack('>H', rd(0x161e0c, 2))[0] > 2:

@@ -129,6 +129,9 @@ written by Claude Code, directed and play-tested by a human.
   the other modes on theirs; a race is one pass of the course at the Game Boy's pace (~3 min);
   TIME 0 loses the race; places 1-3 go on to the next course of the challenge, otherwise the
   course's card offers A = try again, B = quit.
+- At the finish line, the Game Boy's end of race instead of Super Burnout's: a big "1ST" / "2ND" /
+  "3RD" for the first three (not in Time Trial, as on the Game Boy), TIME frozen, the camera follows the car as it slows down to a stop,
+  then the Game Boy's wipe, white, and the next screen.
 - After an Arcade race, the Game Boy podium (`tools/gbpodium.py`): the three leading racers and
   the Game Boy's texts in the chosen language, typed in its box (your place, next challenge,
   "Try again? A=Retry / B=Quit", the cups won). Winning FUN and SUPER unlocks the CRAZY cup;

@@ -11,6 +11,24 @@ FIRECOL = 0x81fb  # fire = C (pad column $f14000, bit 1 active low); B accelerat
 GBROM = os.path.join(ROOT, '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
 
 
+def finish(m):
+    """GB end of race instead of Burnout's (user 2026-12-12): Burnout's 1P line crossing ($9740) let the
+    camera brake to a halt (+$5e = 3) while the bike rode on (along an autopilot path; in TIME TRIAL
+    sped up to $c80) and left the race $b4 frames later. GB (PyBoy, gb_prefinish): the camera follows
+    the car, which slows down straight ahead to a stop (road.s rules), then the wipe and the exit."""
+    # the race ISR's line crossing $9740 and the TIME TRIAL ISR's copy of it $98c4
+    for a in (0x979c, 0x9920):  # tst.w +$5e / bne.s: no camera stop
+        assert m[a - 0x8000:a - 0x7ffe] == bytes.fromhex('6612'), hex(a)
+        put(m, a, bytes.fromhex('6012'))  # bra.s
+    for a in (0x9772, 0x97ba, 0x98f6, 0x993e):  # move.w #$b4,$c1b18 (the finish wait, $86e2) -> endless: road.s ends it
+        assert m[a - 0x8000:a - 0x7ff8] == bytes.fromhex('33fc00b4000c1b18'), hex(a)
+        put(m, a + 2, struct.pack('>H', 0x7fff))
+    # TIME TRIAL ISR after the line: $c1b2c (the speed at the line) += 1/32 up to $c80, written to the
+    # speed at $90fa -> never sped up (cmp.l #$c80 / bge.s -> bra.s): road.s writes $c1b2c
+    assert m[0x90e6 - 0x8000:0x90ee - 0x8000] == bytes.fromhex('b0bc00000c806c0c')
+    put(m, 0x90ec, bytes.fromhex('600c'))
+
+
 def apply(mods):
     m = mods[RACE]
     r = json.load(open(os.path.join(ROOT, 'build', 'road.json')))
@@ -79,4 +97,5 @@ def apply(mods):
     put(m, 0x8bd4, bytes.fromhex('4e714e71'))
     assert m[0xb852 - 0x8000:0xb858 - 0x8000] == bytes.fromhex('b3c86700025c')  # cmpa.l a0,a1 / beq.w $bab2
     put(m, 0xb852, struct.pack('>Hh', 0x6000, 0xbaba - 0xb854) + bytes.fromhex('4e71'))
+    finish(m)
     print('50_road: on-road objects per slot %s' % [len(rs) for rs in r['roads']])

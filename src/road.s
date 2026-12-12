@@ -52,6 +52,9 @@ SFRM	equ	VARS+66			; .w frame counter (bridge shake)
 OUTM	equ	VARS+70			; .w ENDURANCE: bit k = racer k eliminated (parked behind, stopped)
 EOUT	equ	VARS+74			; .w ENDURANCE: the player eliminated (GB C52D = $fe)
 LASTK	equ	VARS+76			; .w ENDURANCE: the last racer left (eliminated at the next CHECK POINT)
+FEND	equ	VARS+82			; .w frames since the line (up to FDEC), then the wipe (TOUT)
+FDEC	equ	117			; GB: the wipe starts 118 frames after the line (PyBoy, gb_prefinish)
+FDV	equ	4*SPK/10		; GB: -4 per frame after the line (148 km/h -> 0 in ~120 frames)
 ESK	equ	VARS+84			; .w opponent's shot on the road: 0 none, 1 oil slick, -1 bomb (GB C522)
 EAIM	equ	VARS+86			; .w the rival's aim frames (GB C519)
 ECD	equ	VARS+88			; .w shot cooldown (GB C51A)
@@ -110,12 +113,15 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	lsr.l	#5,d1			; player's entry
 	tst.w	LAP
 	bpl.s	.run
+	tst.w	RESULT			; the race left (racers reset): TOUT kept (hud.s: the wipe, white)
+	bne.s	.skip
 	lea	HELD,a1			; before the line: items off, missile entry parked, no jump
 	moveq	#35,d2
 .clr:	clr.w	(a1)+
 	dbra	d2,.clr
 	move.w	#8,LEFT
 	clr.w	TTPICK
+	clr.w	FEND
 	clr.l	ESK			; and EAIM
 	clr.w	STUN
 	clr.l	RB			; and PB
@@ -488,7 +494,7 @@ eprog:	move.l	$20c4.w,d1
 ; racers left, after the FINISH's elimination); ARCADE: TIME 0 = lost, ENDURANCE: eliminated (the
 ; car stops, 2 s later the race is left as by the pause menu's quit, RESULT $ff)
 rules:	tst.w	RESULT
-	bne	.e
+	bne	.end
 	tst.w	EOUT
 	bne.s	.out
 	move.w	LAP,d0
@@ -527,6 +533,28 @@ rules:	tst.w	RESULT
 	move.w	#1,$c1b18
 	move.w	#$ffff,$c1b1a
 .e:	rts
+; after the line (GB 01:52c4 on): the car slows down straight ahead to a stop (FDV per frame, its
+; lateral kept; $c1b2c: the TIME TRIAL ISR's speed, 50_road.py), the camera follows; FDEC frames
+; later the GB's wipe (TOUT, hud.s), WIPEN frames later Burnout's finish wait ($86e2, its $b4 frames
+; made endless by 50_road.py) ends: the race is left
+.end:	cmp.w	#$ff,RESULT
+	beq.s	.e
+	move.l	PREVX,XLAT
+	move.l	LASTSP,d0
+	sub.l	#FDV,d0
+	bpl.s	.sp
+	moveq	#0,d0
+.sp:	move.l	d0,SPEED
+	move.l	d0,$c1b2c
+	cmp.w	#FDEC,FEND
+	bcc.s	.wp
+	addq.w	#1,FEND
+	rts
+.wp:	addq.w	#1,TOUT
+	cmp.w	#WIPEN,TOUT
+	bcs.s	.e
+	move.w	#1,$c1b18
+	rts
 
 ; RPOS = the player's place, TOP3 = GB ids ((1 - car) & 7) of the 8 racers by progress (lap
 ; x lap length + distance, in entries); racer 0 drives car $214e, racer $214e car 0, racer k car k

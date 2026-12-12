@@ -9,7 +9,8 @@ first (user-facing overview, build requirements); this file holds the working kn
   **full Wacky Races gameplay** (items, racers) on top of Burnout's engine; vehicle graphics =
   **GB sprites enlarged with sharp pixels** (no smoothing filter: the user rejected filters
   twice on `main`); music = **GB tunes converted to Burnout's sample-based player**.
-- Work lives in this repo, this branch. **Do not commit** (the user commits). Keep README.md
+- Work lives in this repo, this branch. **Commit only when the user asks** (2026-12-09: the user asks
+  "fait les commits necessaires" after a verified change; one commit per feature). Keep README.md
   up to date (English + French sections).
 - The old recompiler port is on `main`; its untracked artifacts were moved to
   `../Wacky-Races-Jaguar-recomp-artifacts/`.
@@ -97,8 +98,20 @@ Done and verified in JagMCP (not on a real console):
   dropped), "BLACK FRAMES FIXED" (hud.s olp) and "WIPE TOP LINES FIXED" (wipe staged, applied by
   olp), "RACE TUNE AFTER THE FLAG", "GB EXPLOSION AND WRECK", "GB ITEM ANIMATIONS (GHOST, W,
   LIGHTNING)", "CARD JINGLE MUTED AT ITS END", "W COLOURS FIXED", "GB OPPONENTS: THE CONVOY", "GB CONTACTS". ROM 8935faf362d5, arcade_check + champ pass.
+  Latest (2026-12-12, item 7 "GB END OF RACE"): Burnout's end-of-race animation replaced by the
+  GB's (1ST / 2ND / 3RD, not in TIME TRIAL; the car stops, the wipe, white, podium), places 2-3 and
+  TIME TRIAL verified, ROM be032d4e37a1, not committed.
+  Committed 2026-12-09 (branch feat/super_burnout_engine, not pushed): 212b537 card jingle,
+  16849fa W colours, 8bd803a convoy, f39c3e0 GB contacts; working tree clean after it.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
+  Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
+  and the items by a real pickup + fire (W / ghost, also against the rival: GB CONTACTS); (4) menu
+  leftovers: challenge select slide animation, Options PASSWORD; (5) the portrait's second face
+  (C52F hurt face, NOT ported), 2 players. Open: the "white screen" the user still sees (which one
+  is not known: ask the user; VJ's before the start wipe is the GB's ~45 frames). BigPEmu: dropped by
+  the user ("oublie BigPEmu"); test in Virtual Jaguar + JagMCP (JagMCP hangs in the first menu's
+  unpack: its GPU bus-read stall, see CARD JINGLE MUTED AT ITS END).
 
 Next steps (user's list 2026-11-29, in this order):
 0. (Resolved 2026-11-29) the slots 1/2 freeze is JagMCP-specific (test in Virtual Jaguar).
@@ -961,7 +974,7 @@ Next steps (user's list 2026-11-29, in this order):
      CRAZY = Oregon now). CRAZY Cup won with Slag / Penelope / Ruffcut / Ant Hill Mob sets `$2150`
      bit Dastardly / Perfect / Army Surplus / Red Max (the GB unlock rule) with its text.
    - Not verified: SUPER / CRAZY cups, the unlock texts and bits, the CRAZY lock (code only); the
-     GB "1ST" sprite at the line and the tile wipe are not done; the last text line sits at the
+     GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
    - Shortcuts: no GB messages (TURBO...) nor sounds, no protection blinking,
      GB C1C4 = 2 mode (W = item 4 at once) ignored, all GB objects (the missile
@@ -1562,6 +1575,53 @@ Next steps (user's list 2026-11-29, in this order):
      frames (1:62f6 bytes 0-1, the car turned) not ported; the player's push stops at Burnout's
      road edge; the C519 aim count of 5cfb (resets the cooldown by difficulty) not ported; C1FF
      and C52F ignored. Not checked: the W / ghost cases, ENDURANCE, real hardware.
+   - GB END OF RACE (2026-12-12, user: "retire l'animation de fin de course qui correspond à Super
+     Burnout et refait la même que celle du jeu GBC"). Burnout (1P line crossing `$9740`): `$c1b1e`
+     -1, `$da2e` 1, the camera brakes to a halt (player +$5e = 3, `$9392`) while the bike rides on
+     (race ISR: speed untouched, `$a3c2` -> `$a67e`; the racers-past-the-line loop `$9988` puts it
+     on an autopilot path, the car drifted and vanished ahead; TIME TRIAL ISR `$90e0`: speed + 1/32
+     up to $c80), `$c1b18` = $b4 frames of the finish wait (`$86e2`, the main loop) then the exit.
+     GB (PyBoy, gb_prefinish, place C52B forced): at the FINISH (C52D $ff) a big "1ST" / "2ND" /
+     "3RD" (places 1-3 only, the same in every language: composed into the panorama's BG tiles,
+     VRAM bank 1), TIME frozen, the camera follows the car slowing down straight ahead ~-4 per frame
+     (148 km/h -> 0 in ~120 frames), the end wipe (WX 165) 118 frames after the line, white, podium.
+     Jaguar: 50_road.py finish(): `$979c` bne -> bra (no camera stop), `$9772` / `$97ba` $b4 ->
+     $7fff, TIME TRIAL `$90ec` bge -> bra (no speed-up). road.s rules `.end` every frame once
+     RESULT is a place: XLAT = PREVX, SPEED = LASTSP - FDV (4 x SPK / 10) down to 0 (also into
+     `$c1b2c`, the TT ISR's), FEND (VARS+82) up to FDEC 117, then TOUT (hud.s's lost wipe WIPET)
+     up to WIPEN, then `$c1b18` = 1 (the wait ends: the normal exit, `$c1b1a` stays 1). road.s no
+     longer clears its VARS (TOUT) while LAP < 0 if RESULT is set (the racers' reset as the race is
+     left), so hud.s lost / wt / bgx give the wipe and the white BG up to the podium; gbmenu isr
+     clears BG when it loads a new screen's palette (the borders black again). tools/gbcount.py
+     places() -> build/gbcount/placeK.png + places.json (diff vs place 5's frame, black and orange
+     only: the panorama's colour 0 around it dropped); 40_hud.py places(): PIMG in CDB (CDV $200),
+     POT / POTW (CDOBJ linked to STOP / to WOBJ: drawn under the wipe), hud.s place (BSTG / BPEND as
+     the bolt), wipe: SRC = OBJ2 (HUD -> CDOBJ -> WOBJ) while the place shows; hud.s time frozen
+     once RESULT is set. Verified in VJ (warp, ARCADE Arkansas, 1st): 1ST, the car stops ~75 entries
+     past the line, the wipe slides over the 1ST and the HUD, full cover, white, podium; TIME OVER
+     path still to its sign; arcade_check + champ pass (ROM 4cc7388fe725). Shortcuts: the place image
+     is fixed on screen (the GB's is in the panorama's tiles: it would scroll in a bend), a few
+     outline corner pixels missing (the GB's colour 0 there).
+     Same day (user: "vérifie aussi les places 2 et 3 et le TIME TRIAL"): GB TIME TRIAL (PyBoy, whole
+     race as gbpodium empty(), C1C4 2): NO place image, clock frozen, the same stop / wipe / white /
+     podium -> hud.s plc (C set = shown: RESULT 1-3 and $2152 != 0), used by .bo and wipe. The TT
+     ISR has its own copy of the line crossing ($98c4, from $902c): camera stop `$9920` and `$c1b18`
+     $b4 at `$98f6` / `$993e` patched as the race ISR's (the camera had stayed behind, the car
+     far ahead). Test tools: vj_ram.py `place=N` (RESULT = N once set), vj_script.py `tt` (TIME
+     TRIAL Arkansas; its line ~frame 3060 with warp). Verified in VJ: 2ND / 3RD drawn (place=2 / 3),
+     TT: camera follows, car stops ~58 entries past the line, no place image, wipe, white, TT podium;
+     arcade_check + champ pass (ROM be032d4e37a1). Not checked: places 4+ (no image by the code),
+     real hardware.
+     ENDURANCE win checked (user: "vérifie aussi la victoire en ENDURANCE"): GB (gb_prefinish with
+     C1C4 = 3, C52C = 2, C52B = 1 forced until the line: a win needs 2 left and the player ahead,
+     C52C = 1 there is an elimination -> RETRY sign): "1ST", the stop, the same wipe and white (the
+     next screen came from the ARCADE scene list: not meaningful). VJ (no code change): test tools
+     vj_script.py `endur`, vj_ram.py `alone` (LEFT 1, OUTM $fe: the player the last left) + warp:
+     POS 1/1 + "1ST", stop, wipe, white, the next ENDURANCE course's card (Arkansas, with B released:
+     held B skips it), its fade to white, the race. No change needed, ROM be032d4e37a1.
+     Places 4+ checked (user): GB shows nothing for 4-8 (PyBoy, C52B forced 1-8, frame 160); VJ
+     place=4 / place=8 + warp: no image, stop, wipe, podium with "Try again?" (its 1st text said
+     FIRST: place= forces RESULT only, RPOS stays Burnout's real place 1). No change needed.
    - JINGLES DONE (2026-12-04, user: "vas-y pour les jingles de course aussi"). GB (bank 1, logged
      in PyBoy from gb_race / gb_prefinish states): 0:00e1 saves the tune ($400c: position + channel
      state, flag $c339), 0:00d2 starts song B of bank $20; at the jingle's end the driver goes on

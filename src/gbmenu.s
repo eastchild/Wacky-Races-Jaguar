@@ -2026,6 +2026,7 @@ isr:	movem.l	d0-d7/a0-a3,-(sp)
 	moveq	#127,d1
 .cl:	move.l	(a0)+,(a1)+
 	dbra	d1,.cl
+	clr.w	$f00058			; a new screen: BG black (white from a race's end until it shows: hud.s bgx)
 .np:	tst.w	CLIPON			; boot logo: its palette of frame CF
 	beq.s	.nc
 	move.w	CF,d1

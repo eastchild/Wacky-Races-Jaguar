@@ -1,9 +1,11 @@
-"""vj_script.py OUT.json ["btn+btn:frames,..."] [champ]: Neuro recipe (test/vj_neuro.py) from a cold boot through
+"""vj_script.py OUT.json ["btn+btn:frames,..."] [champ|tt|endur]: Neuro recipe (test/vj_neuro.py) from a cold boot through
 the GB menus to the first race of the ARCADE FUN challenge (Arkansas): 700 frames (boot logos), then A
 x 8 every 154 frames (intro skip, language, ARCADE, racer, challenge, course card; the last presses
 fall in the countdown, harmless). The countdown starts ~frame 1550, the race ~1800. Then the extra
 steps (default "b:4000": B held; an empty button list = wait). Prints the frame where they begin.
-champ: the first CHAMPIONSHIP race instead (title Down x2; A x3: racer, card), Arkansas too."""
+champ: the first CHAMPIONSHIP race instead (title Down x2; A x3: racer, card), Arkansas too.
+tt: TIME TRIAL (title Down x3; A x4: racer, course, card).
+endur: the first ENDURANCE race (title Down; A x3: racer, card)."""
 import json, sys
 
 steps = []
@@ -16,7 +18,15 @@ def add(buttons, n):
 
 
 add([], 700)
-if sys.argv[3:] == ['champ']:  # intro skip, language, Down x2, CHAMPIONSHIP, racer, course card
+if sys.argv[3:] == ['endur']:  # intro skip, language, Down, ENDURANCE, racer, course card
+    for b, n in (('a', 150), ('a', 150), ('down', 40), ('a', 200), ('a', 250), ('a', 150)):
+        add([b], 4)
+        add([], n)
+elif sys.argv[3:] == ['tt']:  # intro skip, language, Down x3, TIME TRIAL, racer, course, card
+    for b, n in (('a', 150), ('a', 150), ('down', 40), ('down', 40), ('down', 40), ('a', 200), ('a', 250), ('a', 250), ('a', 150)):
+        add([b], 4)
+        add([], n)
+elif sys.argv[3:] == ['champ']:  # intro skip, language, Down x2, CHAMPIONSHIP, racer, course card
     for b, n in (('a', 150), ('a', 150), ('down', 40), ('down', 40), ('a', 200), ('a', 250), ('a', 150)):
         add([b], 4)
         add([], n)

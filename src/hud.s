@@ -5,7 +5,8 @@
 ; $c268): SRC, the colours, and the bitmap: static part (BONUS, portrait, unit) when the racer/unit
 ; changes, POS, TIME, speed and the LAP ring (race progress) when they change. Symbols from
 ; 40_hud.py: OBJ OBJ3 WOT WOF WXFULL WOBJ WB WBIT WBLEN WIPET PALS SLIST POSTAB NTAB STAB TENS UNITS SPD RINGTAB TSTART KMHK ITEMT ICOLS TTDIG TTCOL, WIPES NST, countdown: CDIMG
-; CDSEQ NCD CDGO OBJ2 CDOT CDB CDOBJ CDW CDH, lightning: BIMG BLEN BOT BCOL.
+; CDSEQ NCD CDGO OBJ2 CDOT CDB CDOBJ CDW CDH, lightning: BIMG BLEN BOT BCOL, place at the line: PIMG PLEN
+; POT POTW.
 	.68000
 	.include	"ram.inc"
 	.org	0
@@ -134,9 +135,14 @@ hud:	movem.l	d0-d7/a0-a5,-(sp)
 	dbra	d0,.c2
 	lea	OBJ2,a0
 	bra.s	.o
-.bo:	move.w	BOLTV,d0		; after it: a bolt (road.s) in CDOBJ (olp)
+.bo:	bsr	plc			; the line passed in places 1-3: the GB's "1ST" / "2ND" / "3RD"
+	bcs.s	.pl			; in CDOBJ
+	move.w	BOLTV,d0		; after it: a bolt (road.s) in CDOBJ (olp)
 	bne.s	.bt
 	clr.w	BPEND
+	bra.s	.o
+.pl:	bsr	place
+	lea	OBJ2,a0
 	bra.s	.o
 .bt:	bsr	bolt
 	lea	OBJ2,a0
@@ -156,8 +162,9 @@ hud:	movem.l	d0-d7/a0-a5,-(sp)
 	movea.l	$c1ae0,a6		; the instruction replaced at $c268
 	jmp	$c26e
 
-; Z clear = race lost: road.s TOUT running, or RESULT $ff (left: road.s clears TOUT with the racers
-; reset; gbmenu clears RESULT before a race)
+; Z clear = the GB's wipe (race lost, or FDEC frames after the line): road.s TOUT running (kept once
+; RESULT is set, also through the racers' reset as the race is left), or RESULT $ff (gbmenu clears
+; RESULT before a race)
 lost:	tst.w	TOUT
 	bne.s	.e
 	cmp.w	#$ff,$2154.w
@@ -210,6 +217,9 @@ wipe:	move.w	STW,d0
 	or.w	d1,WSTG+14		; leaving the race blacks 240) ; phrase 1 low word: XPOS
 	move.l	#$f005e0,WCAD		; CLUT 240, 241
 	lea	OBJ3,a0
+	bsr	plc			; the place shown (hud .pl): HUD -> CDOBJ -> WOBJ (the wipe over it)
+	bcc.s	.src
+	lea	OBJ2,a0
 	bra.s	.src
 .full:	move.l	#$f005fc,WCAD
 	lea	WOF,a0
@@ -363,7 +373,9 @@ time:	move.l	CLOCK,d0
 	clr.w	LSEC
 	clr.w	LLAP
 	bra.s	.sh
-.run:	divu	#100,d0
+.run:	tst.w	$2154.w			; frozen after the line (GB)
+	bne.s	.sh
+	divu	#100,d0
 .tl:	cmp.w	LSEC,d0
 	bls.s	.lp
 	addq.w	#1,LSEC
@@ -515,6 +527,39 @@ bolt:	cmp.w	#$100,CDV
 	dbra	d1,.c
 	move.w	#1,BPEND
 	move.l	#BCOL,$f005e0
+	rts
+
+; C set = the place's image shown: the line passed (road.s RESULT) in places 1-3, d0 = place - 1;
+; never in TIME TRIAL ($2152 = 0: the GB shows none there)
+plc:	move.w	$2154.w,d0
+	subq.w	#1,d0
+	tst.w	$2152.w			; (C clear)
+	beq.s	.e
+	cmp.w	#3,d0
+.e:	rts
+
+; the place's image at the line, d0 = place - 1 (GB, from the line to the wipe; 40_hud.py places): the 3
+; images into CDB once (CDV = $200), BSTG = POT[d0] (CDOBJ for olp), POTW[d0] (linked to WOBJ) once
+; the wipe runs (road.s TOUT)
+place:	cmp.w	#$200,CDV
+	beq.s	.in
+	move.w	#$200,CDV
+	lea	PIMG,a1
+	lea	CDB,a2
+	move.w	#PLEN/4-1,d1
+.cp:	move.l	(a1)+,(a2)+
+	dbra	d1,.cp
+.in:	mulu	#24,d0
+	lea	POT,a2
+	tst.w	TOUT
+	beq.s	.st
+	lea	POTW,a2
+.st:	adda.w	d0,a2
+	lea	BSTG,a1
+	moveq	#5,d1
+.c:	move.l	(a2)+,(a1)+
+	dbra	d1,.c
+	move.w	#1,BPEND
 	rts
 
 ; countdown frame CDF (then CDF + 1): CDSEQ's image (CDIMG: data, width, height, offset) into CDB
