@@ -200,6 +200,10 @@ def apply(mods):
             if f[0] not in xframes:
                 xframes[f[0]] = cart(f[0])
             hq += blank + struct.pack('>IHH', xframes[f[0]], f[1], f[2])
+        # the GPU draws step HCLOUD + HWRECK for a frame before Burnout ends the sequence (HLEN): a guard
+        # step (the wreck again); the next cart blob there gave odd data / huge widths, which stay OR-ed
+        # into the racer's OP template (LINK and IWIDTH: HUD and player gone, cars doubled until the end)
+        hq += hq[-16:]
         hseqs.append(cart(hq))
         # its W shield colours (GB palette entries -> this car's colour order)
         own = [tuple(c) for c in wj[r]['own']]
@@ -238,6 +242,17 @@ def apply(mods):
         o = GPU1[0] + a - GPU1[1]
         assert m[o - 0x8000:o - 0x7ffe].hex() == old, hex(a)
         put(m, o, bytes.fromhex(new))
+    # Guard: the 3 template writers (pose path, sequence rider / bike) did template = (old & $7ff) |
+    # data << 8, then OR-ed w (r0) into its DWIDTH word: one bad (data, h, w) triple (odd data, w >= 1024)
+    # stayed in the template's LINK / IWIDTH until the race's end (no player car or HUD, doubled cars).
+    # Now template = (data & ~7) << 8 (a template's LINK is 0: the GPU adds the list's) and w & $3ff.
+    guard = bytes.fromhex('6462' '62a2' 'bde2' '6140' '66c0' 'e400')  # shrq #3,r2 / shlq #11,r2 /
+    for a, old in ((0xf0358e, 'a5f26302617266b22852bdf2'),          # store r2,(r15) / shlq #22,r0 /
+                   (0xf03698, 'a5f26172630266b22852bdf2'),          # shrq #22,r0 / nop
+                   (0xf03726, 'a5f26172630266b22852bdf2')):
+        o = GPU1[0] + a - GPU1[1]
+        assert m[o - 0x8000:o - 0x7ff4].hex() == old, hex(a)
+        put(m, o, guard)
     # Sprite x: racer x + r6 = the bitmap's LEFT edge (racer units: 1.25 per bitmap px). Burnout's r6
     # (lean table $6dc70: 2 x 7 (x, y) words by |steering| / 4; upright: +22 / -22 by side, GPU
     # $f0347c / $f03484) is +-half a bike, + for the mirrored frames (XPOS = right edge). Never

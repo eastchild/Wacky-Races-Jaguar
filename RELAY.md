@@ -120,6 +120,9 @@ Done and verified in JagMCP (not on a real console):
   Then (2026-12-13, committed) "HORIZON DROP": the missile entry first in the objects file
   (mdraw no longer moves it ~700 entries before the GPU restart at the line). ROM f5c3ed1e3a77,
   arcade_check + champ + pause_quit pass.
+  Then (2026-12-13, committed) "HUD / PLAYER GONE, CARS DOUBLED": the GB hit sequence gets a
+  guard step and the GPU template writers clear the LINK bits / mask w (a bad sprite triple no
+  longer sticks until the race's end). ROM f9c0972dd196, arcade_check + champ + pause_quit pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -1726,6 +1729,21 @@ Next steps (user's list 2026-11-29, in this order):
      no hit at frames 2110-2150 (before: every frame), VC 2-6 over ~1900 race frames. ROM
      f5c3ed1e3a77, arcade_check (W moved -6, blanked) + champ + pause_quit pass. Not checked: the
      screen itself in VJ (headless rows were identical before too).
+   - HUD / PLAYER GONE, CARS DOUBLED 2026-12-13 (user: ARCADE Missouri, Slag, normal, mid-pack,
+     passed (Tocar Tank): car and HUD vanish, opponents doubled, until the race's end). Cause: the GB
+     hit sequence (hcrash: cloud 3 + wreck 13 = 16 steps, cart) had no step after its end; the GPU
+     draws step 16 for one frame before Burnout ends the sequence (+$6e = HLEN), and since the cart
+     holes were filled the next blob is there (data $01b901 odd, w $c3). GPU $f0358e / $f03698 /
+     $f03726 write a template's data as `(old & $7ff) | data << 8` and its DWIDTH word by OR: the odd
+     data leaves bits in the template's LINK (the OP list jumps off after that racer: no player car,
+     no HUD) and the width in its IWIDTH (doubled-looking cars), kept until the module reloads.
+     Fix: 10_cars.py hq += its last step (a guard). Found with scratch flow4.py (VJ, random steering,
+     ARCADE Arkansas then Missouri mid-pack, polls the 32 templates $aeac0 + 32 k: link bits != 0):
+     2 of 8 runs before the fix. The crash sequence (xcrash) already ends with HIDE blank steps.
+     GPU GUARD (user: "ajoute aussi la garde côté GPU"): 10_cars.py rewrites the 3 template writers
+     ($f0358e / $f03698 / $f03726, 6 instructions each) as `shrq #3,r2 / shlq #11,r2 / store r2,(r15)
+     / shlq #22,r0 / shrq #22,r0 / nop`: the template's LINK bits always 0 (the GPU adds the list's),
+     w masked to 10 bits before the DWIDTH OR that follows. A bad triple now shows for its frame only.
    - BUG AUDIT 2026-12-13 (user: full code audit for bugs; src/*.s, build.py, sbunpack.py,
      50_road.py, 90_racers.py, 20_tracks.py runtime parts read; RAM maps of ram.inc / road.s /
      hud.s checked for overlaps: none). Fixed: (1) ARCADE quit through the pause (RESULT 0: no
