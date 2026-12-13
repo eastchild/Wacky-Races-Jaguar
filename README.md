@@ -151,8 +151,9 @@ written by Claude Code, directed and play-tested by a human.
   time becomes the course's record (shown on the course select), then back to the course select.
 - Music: each course plays its Game Boy tune with the race jingles (start, CHECK POINT, shields,
   elimination, time over, finish), and the menus play theirs (intro, language, title, options, racer and
-  course select, course card, podium), logged from the Game Boy sound driver
-  in PyBoy and replayed by Super Burnout's sound mixer with Game Boy waveforms. Super Burnout's own
+  course select, course card, podium), played by the Game Boy's own sound driver translated to
+  the 68000 (`tools/ghx68.py`, from the Game Boy scores; `tools/ghxtest.py` checks it against
+  the Game Boy) through Super Burnout's sound mixer with Game Boy waveforms. Super Burnout's own
   sound effects (motorbike engines, skids, crashes) and its speech ("best time"...) are off;
   in the race, the Game Boy's sound effects play as on the Game Boy (engine, countdown, roulette,
   items, explosions, ramp, obstacles, collisions with other racers, projectile hits, opponents'
@@ -367,9 +368,10 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   sélection du circuit.
 - Musique : chaque circuit joue sa musique Game Boy avec les jingles de course (départ, CHECK
   POINT, boucliers, élimination, temps écoulé, arrivée), et les menus aussi (intro, langue, titre, options, choix
-  du pilote et du circuit, carte du circuit, podium) ; enregistrées depuis le pilote
-  son du Game Boy dans PyBoy, rejouées par le mixeur de Super Burnout avec les formes d'onde du
-  Game Boy. Les bruitages de Super Burnout (moteurs de moto, dérapages, chocs) et ses voix
+  du pilote et du circuit, carte du circuit, podium) ; jouées par le pilote son du Game Boy
+  lui-même, traduit en 68000 (`tools/ghx68.py`, depuis les partitions Game Boy ;
+  `tools/ghxtest.py` le compare au Game Boy), à travers le mixeur de Super Burnout avec les
+  formes d'onde du Game Boy. Les bruitages de Super Burnout (moteurs de moto, dérapages, chocs) et ses voix
   (« best time »...) sont coupés ; en course, les bruitages du Game Boy jouent comme sur
   Game Boy (moteur, décompte, roulette, objets, explosions, tremplin, obstacles, chocs avec
   les autres pilotes, projectiles qui touchent, tirs adverses, étourdissement).

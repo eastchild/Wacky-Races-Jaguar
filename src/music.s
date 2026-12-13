@@ -1,14 +1,17 @@
-; GB music (tools/gbmusic.py streams, patches/60_music.py) on Burnout's DSP mixer: every VBlank the
-; GB's 4 sound channels drive DSP voices 0-3 (its song sequencer is off: 60_music.py).
-; MENU = 0: the race (first in the $c268 chain, then road.s), tune = slot $2052;
-; jingles (JSONGS, GB bank $20 songs): 3 from the race's first frame until the start ($c1b1e 0),
-; then the tune from its start; the others asked by road.s (JING): the tune's place and channels
-; are kept, the jingle plays, at its end (loop point 1) the tune goes on (GB 0:00e1 / $400c).
-; MENU = 1: the menus (gbmenu's ISR through MUSV), song = MSONG; menuin (title module $846e, before
-; gbmenu) swaps the title's DSP program for the race's, menuout (title $a3a4, gbmenu's way out) back.
-; Symbols: SONGS, JSONGS (per song (.l stream, .l loop point)), CHT (per channel, 260 bytes: .l step table
-; indexed by f, 32 x (.l sample start, .l loop length) indexed by sel), VOL (16 words: voice volume
-; per GB volume), MDRAW (race: road.s, the next in the $c268 chain), DSPIMG / DSPLEN (menus: the race module's DSP program, patched), GBMENU.
+; GB music on Burnout's DSP mixer: every VBlank the GB's own sound driver (GHX, translated to the
+; 68000: tools/ghx68.py, src/gbapu.s; GHX = its code, GBANK = its GB bank's image in the cart, GRAM
+; = its 512-byte RAM; patches/60_music.py) plays a frame, and the GB's 4 sound channels it leaves
+; drive DSP voices 0-3 (Burnout's song sequencer is off: 60_music.py).
+; MENU = 0: the race (first in the $c268 chain, then road.s), GB bank $20, tune = TUNES[slot $2052];
+; jingles (GB bank $20 songs): 3 from the race's first frame until the start ($c1b1e 0), then the
+; tune from its start; the others asked by road.s (JING): 4, 6, 7 save the tune first (GB 01:52b5,
+; 54f7, 5512: 0:00e1), the driver goes back to it at their end.
+; MENU = 1: the menus (gbmenu's ISR through MUSV), GB bank $21, song = MSONG; menuin (title module
+; $846e, before gbmenu) swaps the title's DSP program for the race's, menuout (title $a3a4, gbmenu's
+; way out) back.
+; Symbols: CHT (per channel, 260 bytes: .l step table indexed by f, 32 x (.l sample start, .l loop
+; length) indexed by sel), VOL (16 words: voice volume per GB volume), MDRAW (race: road.s, the next
+; in the $c268 chain), DSPIMG / DSPLEN (menus: the race module's DSP program, patched), GBMENU.
 ; Race effects (SFXS, GB bank $20 effects: per frame the channels each holds, vol $ff = not held)
 ; asked by road.s (SFXQ) and the countdown (CDF); ETAB: the engine's wave per GB racer id.
 	.68000
@@ -19,19 +22,18 @@ VOICE	equ	$f1bbb8			; DSP voices, $80 each: +0 .l pointer (long-aligned), +4 end
 					; length, +$c step 16.16, +$10 fraction | byte shift, +$14 volume, +$18 pan
 	.if	MENU
 MV	equ	MMV
+GRAM	equ	MGHX
 	.else
 MV	equ	RMV			; (zero at each race)
+GRAM	equ	RGHX
 	.endif
-MPTR	equ	MV			; .l next frame in the stream
 MCH	equ	MV+4			; 4 x .l channel: vol << 16 | sel << 11 | f
-MLOOP	equ	MV+20			; .l the stream's loop point (0: nothing played yet; 1: a jingle's end)
+MON	equ	MV+20			; .b race: the driver started (0 at the race's first frame)
 MCUR	equ	MV+24			; .w menus: the tune playing
-MSAVE	equ	MV+24			; .l race: the tune's next frame while a jingle plays (0 = its start)
-MSCH	equ	MV+28			; 16 bytes race: its channels
 EJ	equ	MV+48			; .b race: the engine's jitter (GB C32F)
 SPTR	equ	SFXV			; .l race: the effect's next frame (0 = none)
 SCH	equ	SFXV+4			; 4 x .l race: its channels (vol $ff: not held, the tune's / engine's)
-JACT	equ	MV+46			; .w race: the jingle playing (0 = the tune); JING = MV+44 (ram.inc)
+JACT	equ	MV+46			; .w race: 3 = the start jingle playing; JING = MV+44 (ram.inc)
 
 	.if	MENU
 	bra.w	music			; +0
@@ -49,28 +51,33 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	beq.s	.same
 	move.w	d0,MCUR
 	bmi	.mute0
-	lsl.w	#3,d0
-	lea	SONGS,a3
-	move.l	(a3,d0.w),MPTR		; from its start
-	move.l	4(a3,d0.w),MLOOP
+	bsr	ghxin			; from its start
 .same:	tst.w	d0
 	bmi	.mute0
 	.else
-	move.w	$2052.w,d0
-	lsl.w	#3,d0
-	lea	SONGS,a3
-	adda.w	d0,a3			; the tune (.l stream, .l loop point)
 	lea	SCH,a4
-	move.w	JING,d0
-	beq.s	.nj
-	clr.w	JING
-	bsr	jstart
-.nj:	tst.l	MLOOP			; the race's first frame: the start jingle
-	bne.s	.st
+	tst.b	MON			; the race's first frame: the driver's power-on, the start jingle
+	bne.s	.on
+	st	MON
+	moveq	#12,d1
+	bsr	ghx
 	moveq	#3,d0
-	bsr	jstart
+	move.w	d0,JACT
+	bsr	ghxin
 	clr.l	SPTR			; no effect (the RAM is not the race module's: set here)
 	bsr	sfree
+.on:	move.w	JING,d0
+	beq.s	.st
+	clr.w	JING
+	cmp.w	#4,d0			; 4, 6, 7: the tune saved (the driver resumes it at their end)
+	beq.s	.sv
+	cmp.w	#6,d0
+	bcs.s	.js
+	cmp.w	#7,d0
+	bhi.s	.js
+.sv:	moveq	#8,d1
+	bsr	ghx
+.js:	bsr	ghxin
 .st:	cmp.w	#3,JACT			; ... until the start (Burnout's flag) and the flag's beep, then the
 	bne.s	.go			; tune (GB 01:409d: 6 frames after that beep; here the next frame:
 	tst.w	$c1b1e			; CDF stops at NCD = the beep's + 1)
@@ -78,8 +85,12 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	move.w	CDF,d0
 	cmp.w	BEEPS+6(pc),d0
 	bls.s	.go
-	bsr	resume
-.go:	tst.w	$c1ab0			; paused (Burnout's flag): silent, the stream waits
+	clr.w	JACT
+	move.w	$2052.w,d0
+	lea	TUNES(pc),a0
+	move.b	(a0,d0.w),d0
+	bsr	ghxin
+.go:	tst.w	$c1ab0			; paused (Burnout's flag): silent, the driver waits
 	bne	.mute
 	move.w	CDF,d0			; the countdown: GB effect 0 27 frames after each digit, 1 after the
 	lea	BEEPS(pc),a0		; start's (PyBoy: 01:40cf)
@@ -114,24 +125,8 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	move.l	a0,SPTR
 .tu:
 	.endif
-	movea.l	MPTR,a0
-.fr:	move.b	(a0)+,d1		; bit c = channel c changed
-	cmp.b	#$ff,d1
-	bne.s	.rec
-	move.l	MLOOP,d0		; the end: back to the loop point
-	.if	MENU=0
-	cmp.l	#1,d0			; a jingle's end: the tune goes on
-	bne.s	.lp
-	bsr	resume
-	movea.l	MPTR,a0
-	bra.s	.fr
-.lp:
-	.endif
-	movea.l	d0,a0
-	move.b	(a0)+,d1
-.rec:	lea	MCH,a1
-	bsr	rdfr
-	move.l	a0,MPTR
+	moveq	#4,d1			; the driver's frame -> MCH
+	bsr	ghx
 	lea	MCH,a1
 	lea	VOICE,a2
 	lea	CHT,a3
@@ -202,23 +197,6 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	.else
 	jmp	MDRAW
 
-; d0 = jingle (GB song): the tune's place and channels kept (not when it replaces a jingle)
-jstart:	tst.w	JACT
-	bne.s	.k
-	move.l	MPTR,MSAVE
-	lea	MCH,a0
-	lea	MSCH,a1
-	moveq	#3,d1
-.c:	move.l	(a0)+,(a1)+
-	dbra	d1,.c
-.k:	move.w	d0,JACT
-	lsl.w	#3,d0
-	lea	JSONGS,a0
-	adda.w	d0,a0
-	move.l	(a0)+,MPTR
-	move.l	(a0),MLOOP
-	rts
-
 ; the GB's engine (20:4c43, PyBoy): f = C334 x 8 + (C32F & $7f), C32F = (C32F + $18) ^ $4c every
 ; frame; C334 = (C1D1 + the speed C1D3) / 4 (01:4063; C1D1 stayed 0: not kept); wave ESEL, level
 ; 100 %; from the countdown (GB: 5 frames before the "3") to the line (GB: silent at the finish)
@@ -261,21 +239,8 @@ sfree:	move.l	#$ff0000,d0
 	rts
 
 BEEPS:	dc.w	27,89,151,213		; CDF of the countdown's effects (GB frames 774 .. 960, the "3" at 747)
-
-; a3 = the tune: back to its place (0 = its start) and channels
-resume:	clr.w	JACT
-	move.l	4(a3),MLOOP
-	lea	MSCH,a0
-	lea	MCH,a1
-	moveq	#3,d1
-.c:	move.l	(a0)+,(a1)+
-	dbra	d1,.c
-	move.l	MSAVE,d0
-	bne.s	.has
-	move.l	(a3),d0
-.has:	move.l	d0,MPTR
-	rts
-	.endif
+TUNES:	dc.b	13,12,15,10,14,11,2,0,1	; GB song per slot (= tools/gbmusic.py SONGS)
+	.even
 
 ; a0 = a stream frame past its mask d1, a1 = its 4 channels: the changed ones read -> a0 = the next
 rdfr:	moveq	#3,d2
@@ -290,6 +255,19 @@ rdfr:	moveq	#3,d2
 	move.l	d3,(a1)
 .n:	addq.l	#4,a1
 	dbra	d2,.r
+	rts
+	.endif
+
+; d0.w = GB song: the driver starts it (GB 0:00d2, C = 0)
+ghxin:	moveq	#0,d1
+; d1 = the driver's entry (0 init d0 = song, 4 frame -> MCH, 8 save, 12 reset); all registers kept
+ghx:	movem.l	a0-a1/a4-a5,-(sp)
+	lea	GBANK-$4000,a4
+	lea	GRAM+$3e00,a5
+	lea	MCH,a1
+	lea	GHX,a0
+	jsr	(a0,d1.w)
+	movem.l	(sp)+,a0-a1/a4-a5
 	rts
 
 	.if	MENU
@@ -309,6 +287,10 @@ menuin:	move.l	#-1,$f1bbe0
 	dbra	d0,.c
 	move.w	#-1,MSONG.w
 	move.w	#-1,MCUR
+	move.l	d1,-(sp)
+	moveq	#12,d1			; the driver's power-on
+	bsr	ghx
+	move.l	(sp)+,d1
 	lea	music(pc),a0
 	move.l	a0,MUSV.w
 	move.l	#$f1ba58,$f1a110	; D_PC

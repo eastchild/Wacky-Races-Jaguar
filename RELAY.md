@@ -111,6 +111,9 @@ Done and verified in JagMCP (not on a real console):
   Then (2026-12-13, committed) "BURNOUT HOLES FILLED": cart() and the patched modules fill
   the ~1.6 MB of Burnout's 2 MB the game no longer reads (2P kept working): 1779 KB free, ROM
   1c3f41c68af8, arcade_check + champ + pause_quit pass.
+  Then (2026-12-13, committed) "GHX DRIVER ON THE 68000": the GB sound driver translated to
+  the 68000 plays the tunes from the GB scores (the logged song / menu / jingle streams gone):
+  2257 KB free, ROM 1de16f4cd8ef, ghxtest + arcade_check + champ + pause_quit pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -1651,6 +1654,35 @@ Next steps (user's list 2026-11-29, in this order):
      Burnout's menus (loaded, then overwritten by gbmenu?): ~125 KB more if their load goes.
      A new Burnout path (e.g. a module or file loaded by a re-enabled mode) must add its data to
      KEEP*, else it reads our blobs.
+   - GHX DRIVER ON THE 68000 (2026-12-13, user: "vas-y, porte le pilote GHX sur le 68000"; asked
+     to free cart space, Jerry left for later). tools/ghx68.py: static SM83 -> 68000 translation of
+     the GB driver code of bank $20 / $21 ($4000-$5058; the two copies differ in 5 operands: one
+     per bank), entries 4102 init / 426c update / 405d save / 4248 reset. Registers d0.b = A,
+     d1.w = BC, d2.w = DE, d3.w = HL, d4 = saved SR, d5-d7 scratch, a4 = the bank image - $4000,
+     a5 = the 512-byte RAM block + $3e00 (WRAM $c200-$c33f at +0, APU registers $ff10-$ff3f at
+     +$140); Z / C in the CCR with liveness (saved around clobbering code only when read), adc via
+     addx; pointer reads dispatch on bit 15 (WRAM / ROM); APU writes -> src/gbapu.s (APU model =
+     gbmusic.py sim(): envelopes 64 Hz, lengths 256 Hz; the wave RAM copy 4c04-4c33 -> index in
+     waves.bin). src/gbapu.s: +0 init (d0 = song), +4 frame (update + channels -> 4 longs = MCH),
+     +8 save, +12 reset. GB pitfall found: PyBoy reads NRx2 back as 0, the GB as written; the
+     driver read-modify-writes them, so the old logged streams had wrong envelope low bits; the
+     cart reads them back as written (ghx68 pyboy=False), tools/ghxtest.py builds with PyBoy's
+     readback to compare. tools/ghxtest.py (Unicorn MC68000, ~2.5 min): every tune from the
+     title's WRAM / APU state: its APU writes = PyBoy's log in order (frames not compared: PyBoy's
+     ticks split updates; PyBoy logs the wave at 4bfe before NR30 = 0: swapped), its channels =
+     sim() of its own writes frame by frame, no write outside the block: 21 / 21 OK (menu tunes
+     load unheard wave RAMs not in waves.bin: reported only). music.s: race = bank $20, RAM RGHX
+     $482f8 (10_cars' area now ends there), first frame reset + jingle 3, the start -> TUNES[slot]
+     (music.s table, asserted = gbmusic SONGS), JING 4 / 6 / 7 save first (GB 01:52b5 / 54f7 /
+     5512 call 0:00e1; 3 5 9 do not), paused: no update; menus = bank $21, RAM MGHX $146800,
+     reset at menuin, init on MSONG change. SFX streams, engine, voices code unchanged.
+     60_music.py: build/ghx20.s / ghx21.s generated, assembled with WAVES / NW, the 2 banks in
+     the cart (16 KB each, code 10.9 KB each). Cost (Unicorn): ~1000 68000 instructions per frame
+     on average, up to ~2600. Verified in Virtual Jaguar (GDB): menus' MSONG 1 0 2 3 play, race
+     jingle 3 then song 13 (Arkansas), jingle 4 then song 13 again; voices 0-3 moving.
+     Result: 2257 KB free (was 1779), ROM 1de16f4cd8ef, arcade_check + champ + pause_quit pass.
+     Not checked: by ear (envelope low bits now differ from the old streams, as on the GB);
+     tools/gbmusic.py still writes the song streams (only waves.bin, sfx*, engines.bin are used).
    - BUG AUDIT 2026-12-13 (user: full code audit for bugs; src/*.s, build.py, sbunpack.py,
      50_road.py, 90_racers.py, 20_tracks.py runtime parts read; RAM maps of ram.inc / road.s /
      hud.s checked for overlaps: none). Fixed: (1) ARCADE quit through the pause (RESULT 0: no

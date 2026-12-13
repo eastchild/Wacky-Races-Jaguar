@@ -26,6 +26,9 @@ MSONG	equ	$2128			; .w menu tune to play (GB bank $21 song, -1 = silent; gbmenu)
 MMV	equ	$21a0			; 26 bytes: menu music state (music.s)
 RMV	equ	$484f8			; 52 bytes: race music state (music.s; the end of 10_cars' area, zero in
 					; the race module image: 60_music.py)
+RGHX	equ	$482f8			; 512 bytes: race GB sound driver's RAM (music.s, src/gbapu.s; under RMV,
+					; out of 10_cars' area)
+MGHX	equ	$146800			; 512 bytes: menus' GB sound driver's RAM (between gbmenu's VARS and SPRS)
 JING	equ	RMV+44			; .w race jingle to play (GB bank $20 song; road.s, music.s clears it)
 SFXQ	equ	RMV+50			; .w race effect to play: $100 + GB effect id (road.s, music.s clears it)
 SFXV	equ	RVARS+96		; 20 bytes: music.s's effect playing (.l stream, 4 x .l channels)

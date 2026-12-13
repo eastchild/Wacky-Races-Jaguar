@@ -1,17 +1,21 @@
-"""GB music (tools/gbmusic.py -> build/gbmusic/) on Burnout's DSP mixer (src/music.s):
+"""GB music on Burnout's DSP mixer (src/music.s): the GB's own sound driver (GHX, one copy per GB
+bank: $20 the race tunes and jingles, $21 the menus') translated to the 68000 (tools/ghx68.py +
+src/gbapu.s -> build/ghx20.s, ghx21.s; checked by tools/ghxtest.py), its GB bank (code and scores)
+in the cart; the race effects and the waveforms from tools/gbmusic.py (build/gbmusic/):
 - race module: the DSP's song sequencer is skipped ($f1b062 -> $f1b09a, its PCM stream and voice
   mixing): voices 0-9 keep what the 68000 writes (Burnout's sounds are voices 10-17, their commands
   untouched); music.s (MENU 0) runs every VBlank first in the $c268 chain (then road.s, hud.s) and
-  feeds voices 0-3 from the GB channels' state per frame; the race jingles (JSONGS) on road.s's
+  feeds voices 0-3 from the GB channels' state per frame; the race jingles on road.s's
   JING (CHECK POINT, shields, ENDURANCE eliminated, finish) and at the start;
   src/dspfix.s at each mixer pass: voices 0-3 off their sample restart at its start (the mixer's
   pointer write-back undid music.s's sample changes: buzz);
 - title module (the menus): its own DSP program (a different player) is swapped for the race's
   (patched) while gbmenu runs: music.s (MENU 1) menuin before gbmenu ($846e), menuout on the way to
   the race ($a3a4); gbmenu's ISR calls it through MUSV, the tune = MSONG (GB bank $21 song);
-- in the cart: the streams, the GB waveforms as looped 8-bit samples (4 duties, the wave RAMs, noise
+- in the cart: the effects' streams, the GB waveforms as looped 8-bit samples (4 duties, the wave RAMs, noise
   15 / 7 bits; read by the DSP from the cart) and step tables (GB f -> 16.16 step)."""
 import json, os, re, struct
+import ghx68, gbrace, gbmusic
 
 RACE = 0x99e4b0
 TITLE = 0x994e08
@@ -23,10 +27,7 @@ LEN = 2048  # loop length of the periodic samples (32-byte cycles); the mixer ch
 # pass (208 samples x < 4 bytes), so every sample's data runs on for another loop length
 AMP = 112  # sample amplitude
 VSTEP = 0x0c00  # voice volume per GB volume step; shortcut: set by ear in Virtual Jaguar, check on hardware
-RAREA = 0x48538  # end of 10_cars' area (its free tail holds src/ram.inc RMV: 52 bytes, zero per race)
-SONGS = [13, 12, 15, 10, 14, 11, 2, 0, 1]  # = tools/gbmusic.py SONGS (GB song of each location / slot)
-MENU = [4, 1, 0, 2, 3, 7]  # = tools/gbmusic.py MENU (bank $21 songs; gbmenu's MSONG)
-JINGLES = [3, 4, 5, 6, 7, 9]  # = tools/gbmusic.py JINGLES (bank $20 songs; road.s's JING)
+RAREA = 0x48538  # end of the old bike area (10_cars stops at src/ram.inc RGHX, then RMV: 52 bytes, zero per race)
 SFX = [0, 1, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]  # = tools/gbmusic.py SFX (bank $20 effects; music.s SFXQ)
 DUTY = ('00000001', '10000001', '10000111', '01111110')  # GB 12.5 / 25 / 50 / 75 %
 
@@ -52,7 +53,7 @@ def steps(hz):
 
 
 def songs(d, names):
-    """-> cart table of (.l stream, .l loop point (1: the end)) per name (None: no song)."""
+    """-> cart table of (.l stream, .l loop point (1: the end)) per name (None: none)."""
     t = b''
     for n in names:
         if n is None:
@@ -63,6 +64,15 @@ def songs(d, names):
         loop = struct.unpack('>I', b[:4])[0]
         t += struct.pack('>II', a, 1 if loop == 0xffffffff else a + loop)
     return cart(t)
+
+
+def ghx(bank, waves, nw):
+    """-> cart address of the 68000 GHX driver of GB bank $20 / $21 (src/gbapu.s: +0 init, +4 frame,
+    +8 save, +12 reset), cart address of the bank's image (the driver's a4 + $4000)."""
+    b = open(gbrace.ROM, 'rb').read()[bank * 0x4000:(bank + 1) * 0x4000]
+    src = os.path.join(ROOT, 'build', 'ghx%x.s' % bank)
+    open(src, 'w').write(ghx68.source(b))
+    return cart(asm(src, WAVES=waves, NW=nw)), cart(b)
 
 
 def apply(mods):
@@ -98,19 +108,22 @@ def apply(mods):
     for tab, sels in ((sq, range(4)), (sq, range(4)), (wv, range(4, 4 + nw)), (nz, (4 + nw, 5 + nw))):
         cht += (struct.pack('>I', tab) + b''.join(struct.pack('>II', at[s], lens[s]) for s in sels)).ljust(260, b'\0')
     data = dict(CHT=cart(cht), VOL=cart(struct.pack('>16H', *(v * VSTEP for v in range(16)))))
+    waves = cart(wave)  # the driver's wave RAM loads -> sel (src/gbapu.s apuwave)
+    tunes = [int(x) for x in re.search(r'^TUNES:\s+dc\.b\s+([\d,]+)', open(os.path.join(ROOT, 'src', 'music.s')).read(), re.M)[1].split(',')]
+    assert tunes == gbmusic.SONGS, tunes
     # race: first in the $c268 chain (jmp road.s, 50_road.py), after the ISRs' GPU restart ($8b3c /
     # $8f8c): before it (in the jsr at $8b1e / $8f6e), its varying time moved the line the GPU raster
     # ISR starts counting from: the road shook by a line at rest, the gap under the horizon grew
     assert m[0xc268 - 0x8000:0xc26a - 0x8000] == bytes.fromhex('4ef9')
     road = struct.unpack('>I', m[0xc26a - 0x8000:0xc26e - 0x8000])[0]
-    jn = ['jingle%d' % s if s in JINGLES else None for s in range(max(JINGLES) + 1)]
-    code = cart(asm('music.s', MENU=0, SONGS=songs(d, ['song%d' % s for s in SONGS]), JSONGS=songs(d, jn),
-                    MDRAW=road, RBASE=RBASE,
+    g, gb = ghx(0x20, waves, nw)
+    code = cart(asm('music.s', MENU=0, GHX=g, GBANK=gb, MDRAW=road, RBASE=RBASE,
                     SFXS=songs(d, ['sfx%d' % s if s in SFX else None for s in range(max(SFX) + 1)]),
                     ETAB=cart(open(os.path.join(d, 'engines.bin'), 'rb').read()), **data))
     put(m, 0xc26a, struct.pack('>I', code))
-    rmv = int(re.search(r'^RMV\s+equ\s+\$([0-9a-f]+)', open(os.path.join(ROOT, 'src', 'ram.inc')).read(), re.M)[1], 16)
-    assert rmv + 52 <= RAREA, hex(rmv)
+    ram = open(os.path.join(ROOT, 'src', 'ram.inc')).read()
+    rmv, rghx = (int(re.search(r'^%s\s+equ\s+\$([0-9a-f]+)' % k, ram, re.M)[1], 16) for k in ('RMV', 'RGHX'))
+    assert rghx + 512 <= rmv and rmv + 52 <= RAREA, (hex(rghx), hex(rmv))
     put(m, rmv, bytes(52))
     # Burnout's own sounds (engines, skids, crashes: DSP voices 10-17, scaled by $2088) off: its
     # volume set ($2088 = option $2042 x fade) -> clr.l $2088.w; every other write is a constant 0
@@ -126,8 +139,8 @@ def apply(mods):
     t = mods[TITLE]
     j, gbmenu = struct.unpack('>HI', t[0x846e - 0x8000:0x8474 - 0x8000])  # jmp gbmenu (30_menu.py)
     assert j == 0x4ef9
-    names = ['menu%d' % s if s in MENU else None for s in range(max(MENU) + 1)]
-    mcode = cart(asm('music.s', MENU=1, SONGS=songs(d, names), DSPIMG=cart(img), DSPLEN=len(img),
+    g, gb = ghx(0x21, waves, nw)
+    mcode = cart(asm('music.s', MENU=1, GHX=g, GBANK=gb, DSPIMG=cart(img), DSPLEN=len(img),
                      GBMENU=gbmenu, RBASE=RBASE, **data))
     put(t, 0x846e, struct.pack('>HI', 0x4ef9, mcode + 4))  # jmp menuin
     assert t[0xa3a4 - 0x8000:0xa3ac - 0x8000].hex() == '21fc000097dc209e'  # move.l #$97dc,$209e.w
@@ -139,4 +152,4 @@ def apply(mods):
     put(t, 0xa428, bytes.fromhex('7001'))
     assert t[0xa472 - 0x8000:0xa476 - 0x8000].hex() == '6100f9c6'  # bsr.w $9e3a
     put(t, 0xa472, bytes.fromhex('4e714e71'))
-    print('60_music: %d race + %d menu songs + %d jingles, %d waves, cart up to %06x' % (len(SONGS), len(MENU), len(JINGLES), nw, mcode))
+    print('60_music: GB sound driver on the 68000 (banks $20, $21), %d waves, cart up to %06x' % (nw, mcode))
