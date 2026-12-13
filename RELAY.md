@@ -114,6 +114,9 @@ Done and verified in JagMCP (not on a real console):
   Then (2026-12-13, committed) "GHX DRIVER ON THE 68000": the GB sound driver translated to
   the 68000 plays the tunes from the GB scores (the logged song / menu / jingle streams gone):
   2257 KB free, ROM 1de16f4cd8ef, ghxtest + arcade_check + champ + pause_quit pass.
+  Then (2026-12-13, committed) "USER TEST FIXES 2026-12-13": pause freezes the opponents,
+  TURBO plays its GB jingle 8, A fires / C brakes; the horizon drop not reproduced (asked the
+  user). ROM 4a462e2a0d9a, ghxtest + arcade_check + champ + pause_quit pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -886,7 +889,8 @@ Next steps (user's list 2026-11-29, in this order):
    Jaguar (Arkansas, items forced through GDB writes of HELD / ROUL):
    - State at `$161e26..` (road.s VARS): HELD (= C529, shown by the HUD), ROUL (C1F1), RIDX,
      BOOST, BV, SHIELD, FREEZE, MT/MK/MPOS/MX (projectile), MOFF, PAD; cleared before the line.
-   - Fire = C (pad column `$81fb` bit 1, new press, 50_road.py FIRECOL). `$2054` = $0106 in races
+   - (Since 2026-12-13: A fires, C brakes, see "USER TEST FIXES 2026-12-13".)
+     Fire = C (pad column `$81fb` bit 1, new press, 50_road.py FIRECOL). `$2054` = $0106 in races
      (A brake, B accelerate, C function 0 = a speed bonus when `$20dc`): C's `st.b` at `$a2fa`
      is nopped. Not while the player crashes.
    - Turbo: DIST (+$24) += BV * 7 / 16 per frame (+54% at full speed): verified (gains ~110
@@ -1685,6 +1689,27 @@ Next steps (user's list 2026-11-29, in this order):
      Then tools/gbmusic.py no longer writes the song / menu / jingle streams (period() gone): only
      sfx*.bin, engines.bin, waves.bin (byte-identical), its log_all() / sim() kept for ghxtest;
      ROM unchanged (1de16f4cd8ef).
+   - USER TEST FIXES 2026-12-13 (user's VJ play test: (1) the horizon goes down a few pixels a
+     few seconds after the start, then back; (2) the opponents keep driving while paused; (3) the
+     "S" bonus (the red arrow with an S = item 1, TURBO) lacks part of its GB behaviour; (4) swap
+     A and C, in races only).
+     (2) road.s `road`: Burnout's pause flag `$c1ab0` -> straight to `.out` (vdesc, xclut): pack
+     (the convoy), items (turbo DIST, timers), shots, rules, surfaces stand still. VJ GDB: all 8
+     racers' +$24 frozen while paused. (3) GB 01:54ab (item 1) = C1D0 $ff, C1D1:C1D2 255 (as the
+     port) AND 0:00e1 (save) + song 8 (the TURBO jingle; RELAY's "message 8" above was this song):
+     road.s JING 8; music.s saves for 4, 6, 7, 8; gbmusic JINGLES + 8 (ghxtest: jingle8 OK, 387
+     frames; waves.bin unchanged). VJ: A fires item 1, RGHX song 8 then 13 again. (4) 50_road.py:
+     Burnout's pad routine reads A ($81fe) for `$2054` bits 0-1 (brake, $c18d2) and C ($81fb) for
+     bits 4-5 (its st.b nopped): the two column words swapped ($a2a8, $a2e2), FIRECOL = $81fe.
+     VJ: C sets $c18d2 (3379 -> 0 in ~1.5 s), A sets no flag; pause still on Pause ($81fe bit 0).
+     (1) NOT reproduced: VJ headless ARCADE Arkansas, B held, frames 1400-2380 (every 2 frames
+     1960-2066 and 2100-2160, else 10-20): horizon rows identical. Found meanwhile (diagnostic ROM
+     logging VC at mdraw / music.s entry / exit into $170000): music.s normally starts at VC 2-5
+     (half-lines), but at CLOCK 3.58-4.08 s (VJ frames ~2110-2150) at 14-15 for 30 frames: the
+     68000 is slowed between the GPU restart ($8b3c) and $c268 ($9dc6 / $a1be: fixed-time code), i.e.
+     bus contention, at "a few seconds after the start"; mdraw (before the GPU restart) stays at
+     VC 521; nothing seen on screen. Asked the user for details. ROM 4a462e2a0d9a, arcade_check +
+     champ + pause_quit pass.
    - BUG AUDIT 2026-12-13 (user: full code audit for bugs; src/*.s, build.py, sbunpack.py,
      50_road.py, 90_racers.py, 20_tracks.py runtime parts read; RAM maps of ram.inc / road.s /
      hud.s checked for overlaps: none). Fixed: (1) ARCADE quit through the pause (RESULT 0: no

@@ -1,5 +1,5 @@
 ; GB road objects and items (patches/50_road.py; objects drawn by 20_tracks.py). Runs every race
-; frame before the HUD (jmp from $c268, then jmp NEXT = hud.s).
+; frame before the HUD (jmp from $c268, then jmp NEXT = hud.s); paused: only drawn (vdesc, xclut).
 ; Road objects: each object of the slot's table (ROADS[$2052]: 8-byte entries, entry $ffff ends) is
 ; tested once, when the player's entry (+$24 >> 5) reaches it: hit if |g + x| < half, g = the
 ; player's lateral in GB units (-+$28 * 88 / EDGE, GB C1E6). Effects (GB 01:5137 handlers): 1 W and
@@ -9,7 +9,7 @@
 ; (+$6e); 2-4, 7, 8 nothing under a shield. New lap: hidden objects back.
 ; Items (GB 01:53fc roulette, 01:545d uses): ROUL = C1F1 (1..127 rolling: icon HELD = ITEMS[GB id]
 ; [RIDX], RIDX + 1 every 16 frames; $80 = ready), fire (FIRECOL pad column, bit 1, new press) uses
-; HELD: 1 turbo 255 frames, 2-4 turbo 64 frames (3 uses), 5-7 / 8-10 projectile (3 uses), 11 W shield
+; HELD: 1 turbo 255 frames + jingle 8, 2-4 turbo 64 frames (3 uses), 5-7 / 8-10 projectile (3 uses), 11 W shield
 ; 416 + turbo (the car's colours cycle to blue: xclut), 12 ghost shield 352 (the car shown every
 ; other frame: vdesc), 13 lightning: opponents stopped 120 frames and hit (zap), bolts (hud.s). Turbo (GB C1D0 timer, C1D1 bonus then
 ; -4 per frame): the player moves BV * 7 / 64 more position units per frame (GB: +255 on ~472 =
@@ -105,6 +105,8 @@ CRASH	equ	RBASE+$6e		; crash timer
 	bra.w	road			; +0: every race frame (from $c268)
 	bra.w	mdraw			; +4: VBlank ISR start, GPU idle (from $8b1e, 50_road.py)
 road:	movem.l	d0-d7/a0-a6,-(sp)
+	tst.w	$c1ab0			; paused (Burnout's flag): the race stands still (opponents, items), drawn as it is
+	bne	.out
 	move.w	BOLTN,BOLTV		; (items sets BOLTN)
 	clr.w	BOLTN
 	bsr	pack
@@ -845,8 +847,9 @@ use:	move.w	HELD,d0
 	cmpi.w	#1,d0
 	bne.s	.t
 	move.w	#255,BOOST
+	move.w	#8,JING			; 1 (the red S arrow): its jingle, the tune saved (GB 01:54ab)
 	bra	gone
-.t:	move.w	#$10b,SFXQ		; 2-4: GB effect $0b (01:54a7 / 54e7; 1: none)
+.t:	move.w	#$10b,SFXQ		; 2-4: GB effect $0b (01:54a7 / 54e7)
 	cmpi.w	#4,d0
 	beq	gone
 	bra	more

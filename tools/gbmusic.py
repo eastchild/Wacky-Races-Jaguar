@@ -28,7 +28,7 @@ import gbrace
 OUT = os.path.join(gbrace.BUILD, 'gbmusic')
 SONGS = [13, 12, 15, 10, 14, 11, 2, 0, 1]  # GB song of locations 0-8 (= Burnout slots, 20_tracks.py)
 MENU = [4, 1, 0, 2, 3, 7]  # bank $21: intro, language / OPTIONS, title, racer / course select, card, podium
-JINGLES = [3, 4, 5, 6, 7, 9]  # bank $20: start, CHECK POINT, eliminated, shields 208 / 176, finish (01:52b5 ..)
+JINGLES = [3, 4, 5, 6, 7, 8, 9]  # bank $20: start, CHECK POINT, eliminated, shields 208 / 176, TURBO, finish (01:52b5 ..)
 FR = 4194304 / 70224  # GB frames per second
 TUNES = ([(0x20, s, 'song%d' % s) for s in SONGS] + [(0x21, s, 'menu%d' % s) for s in MENU] +
          [(0x20, s, 'jingle%d' % s) for s in JINGLES])

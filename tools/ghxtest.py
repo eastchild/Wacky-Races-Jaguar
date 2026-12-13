@@ -1,5 +1,5 @@
 """ghxtest.py: checks the 68000 GHX driver (tools/ghx68.py + src/gbapu.s) against the GB, every tune
-of tools/gbmusic.py (the 9 race songs, the 6 menu songs, the 6 jingles), run in Unicorn (MC68000)
+of tools/gbmusic.py (the 9 race songs, the 6 menu songs, the 7 jingles), run in Unicorn (MC68000)
 from the state gbmusic starts them in (the title screen's WRAM and APU registers):
 1. its APU writes = those PyBoy logs (gbmusic.log_all()), in order (the frames are not compared:
    PyBoy's ticks split the driver's updates). Built with ghx68's pyboy readback (PyBoy reads NRx2

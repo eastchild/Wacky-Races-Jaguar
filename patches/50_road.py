@@ -7,7 +7,7 @@ import json, os, struct
 RACE = 0x99e4b0
 XCLUT = 0x252d0 + 4  # 10_cars.py's area start (its code) + 4: bra.w xclut (src/carpal.s)
 HCRASH = 0x252d0 + 8  # + 8: bra.w hcrash
-FIRECOL = 0x81fb  # fire = C (pad column $f14000, bit 1 active low); B accelerates, A brakes
+FIRECOL = 0x81fe  # fire = A (pad column $f14000, bit 1 active low); B accelerates, C brakes (user 2026-12-13)
 GBROM = os.path.join(ROOT, '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
 
 
@@ -84,8 +84,13 @@ def apply(mods):
     put(m, 0x8f6e, struct.pack('>HIHH', 0x4eb9, code + 4, 0x4e71, 0x4e71))
     assert m[0x8fda - 0x8000:0x8fde - 0x8000] == bytes.fromhex('61003cf8')  # bsr.w $ccd4
     put(m, 0x8fda, struct.pack('>Hh', 0x6100, 0xc268 - 0x8fdc))  # bsr.w $c268
-    # C = fire: Burnout's pad routine no longer gives C a function ($2054 bits 4-5; st.b (a0,d6.w))
-    assert m[0xa2e0 - 0x8000:0xa2e4 - 0x8000] == bytes.fromhex('33fc81fb') and m[0xa2fa - 0x8000:0xa2fe - 0x8000] == bytes.fromhex('50f06000')
+    # A = fire, C = brake (user 2026-12-13: A and C swapped): Burnout's pad routine reads A (column
+    # $81fe) for $2054 bits 0-1 (brake) and C ($81fb) for bits 4-5 (a function): columns swapped,
+    # and the second read (now A) gives nothing (st.b (a0,d6.w) nopped; road.s reads A to fire)
+    assert m[0xa2a6 - 0x8000:0xa2aa - 0x8000] == bytes.fromhex('33fc81fe') and m[0xa2e0 - 0x8000:0xa2e4 - 0x8000] == bytes.fromhex('33fc81fb')
+    assert m[0xa2fa - 0x8000:0xa2fe - 0x8000] == bytes.fromhex('50f06000')
+    put(m, 0xa2a8, bytes.fromhex('81fb'))
+    put(m, 0xa2e2, bytes.fromhex('81fe'))
     put(m, 0xa2fa, bytes.fromhex('4e714e71'))
     # GB: the player starts last. Burnout's grid ($c230: 7 places, 1 = front .. 7 = back; 8 with
     # 90_racers.py) gives the player place $20c8 = 4 (set at $bf00 unless 2 players) -> the last

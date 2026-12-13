@@ -4,8 +4,8 @@
 ; drive DSP voices 0-3 (Burnout's song sequencer is off: 60_music.py).
 ; MENU = 0: the race (first in the $c268 chain, then road.s), GB bank $20, tune = TUNES[slot $2052];
 ; jingles (GB bank $20 songs): 3 from the race's first frame until the start ($c1b1e 0), then the
-; tune from its start; the others asked by road.s (JING): 4, 6, 7 save the tune first (GB 01:52b5,
-; 54f7, 5512: 0:00e1), the driver goes back to it at their end.
+; tune from its start; the others asked by road.s (JING): 4, 6, 7, 8 save the tune first (GB 01:52b5,
+; 54f7, 5512, 54ab: 0:00e1), the driver goes back to it at their end.
 ; MENU = 1: the menus (gbmenu's ISR through MUSV), GB bank $21, song = MSONG; menuin (title module
 ; $846e, before gbmenu) swaps the title's DSP program for the race's, menuout (title $a3a4, gbmenu's
 ; way out) back.
@@ -69,11 +69,11 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 .on:	move.w	JING,d0
 	beq.s	.st
 	clr.w	JING
-	cmp.w	#4,d0			; 4, 6, 7: the tune saved (the driver resumes it at their end)
+	cmp.w	#4,d0			; 4, 6, 7, 8: the tune saved (the driver resumes it at their end)
 	beq.s	.sv
 	cmp.w	#6,d0
 	bcs.s	.js
-	cmp.w	#7,d0
+	cmp.w	#8,d0
 	bhi.s	.js
 .sv:	moveq	#8,d1
 	bsr	ghx
