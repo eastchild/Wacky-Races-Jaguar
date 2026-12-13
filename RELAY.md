@@ -1737,7 +1737,7 @@ Next steps (user's list 2026-11-29, in this order):
      $f03726 write a template's data as `(old & $7ff) | data << 8` and its DWIDTH word by OR: the odd
      data leaves bits in the template's LINK (the OP list jumps off after that racer: no player car,
      no HUD) and the width in its IWIDTH (doubled-looking cars), kept until the module reloads.
-     Fix: 10_cars.py hq += its last step (a guard). Found with scratch flow4.py (VJ, random steering,
+     Fix: 10_cars.py hq += its last step (a guard). Found with test/stress_batch.sh (VJ, random steering,
      ARCADE Arkansas then Missouri mid-pack, polls the 32 templates $aeac0 + 32 k: link bits != 0):
      2 of 8 runs before the fix. The crash sequence (xcrash) already ends with HIDE blank steps.
      GPU GUARD (user: "ajoute aussi la garde côté GPU"): 10_cars.py rewrites the 3 template writers
@@ -1843,7 +1843,12 @@ Known open issues:
   failure): the GB countdown ran, after a shot a W pickup hides the W and not its neighbour,
   the race's end sets RESULT (verified to fail on a ROM with the old road.s find).
   `test/pause_quit.py [ROM]` (~90 s, exit 1 on a failure): ARCADE race, Pause, * + # (Burnout's
-  quit): back in gbmenu's title (RESULT 0, $2146 0, ROADON 1), no podium. GDB stub (`--option virtualjaguar_gdb_stub=enabled --option
+  quit): back in gbmenu's title (RESULT 0, $2146 0, ROADON 1), no podium.
+  `test/stress_batch.sh SEED0 OUTDIR [ROM]` (~2.5 min): 8 parallel runs with random human-like
+  input (seeded), ARCADE Arkansas warped, then Missouri mid-pack, to frame 7000; its GDB
+  companion `test/stress_log.py` reports OP template corruption (POLLUTED + dumps) and cart
+  crash / hit sequences (SEQ); prints HUD / NO HUD per run. Rare bugs need several batches (the
+  2026-12-13 one: ~1 run in 4). GDB stub (`--option virtualjaguar_gdb_stub=enabled --option
   virtualjaguar_gdb_port=N`): `test/vj_gdb.py N DELAY OUT addr:len ...` reads memory while it
   runs (no halt: a `\x03` halt ended the headless run); ~2 KB per packet, a few KB/s of host time,
   so dump only the ranges needed (2 MB is too slow); TOM registers read back unreliable. Monitor
