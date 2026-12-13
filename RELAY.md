@@ -1681,8 +1681,10 @@ Next steps (user's list 2026-11-29, in this order):
      on average, up to ~2600. Verified in Virtual Jaguar (GDB): menus' MSONG 1 0 2 3 play, race
      jingle 3 then song 13 (Arkansas), jingle 4 then song 13 again; voices 0-3 moving.
      Result: 2257 KB free (was 1779), ROM 1de16f4cd8ef, arcade_check + champ + pause_quit pass.
-     Not checked: by ear (envelope low bits now differ from the old streams, as on the GB);
-     tools/gbmusic.py still writes the song streams (only waves.bin, sfx*, engines.bin are used).
+     Not checked: by ear (envelope low bits now differ from the old streams, as on the GB).
+     Then tools/gbmusic.py no longer writes the song / menu / jingle streams (period() gone): only
+     sfx*.bin, engines.bin, waves.bin (byte-identical), its log_all() / sim() kept for ghxtest;
+     ROM unchanged (1de16f4cd8ef).
    - BUG AUDIT 2026-12-13 (user: full code audit for bugs; src/*.s, build.py, sbunpack.py,
      50_road.py, 90_racers.py, 20_tracks.py runtime parts read; RAM maps of ram.inc / road.s /
      hud.s checked for overlaps: none). Fixed: (1) ARCADE quit through the pause (RESULT 0: no

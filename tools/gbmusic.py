@@ -1,24 +1,24 @@
-"""GB music -> build/gbmusic/: songN.bin (the 9 race tunes, N = GB song of bank $20), menuN.bin (the
-menu tunes, bank $21's song N), jingleN.bin (the race jingles, bank $20's song N), sfxN.bin (the race
-effects SFX, bank $20's effect N: log_sfx), engines.bin (per GB racer id: its engine's wave) + waves.bin
-(every wave RAM loaded, 16 bytes each: the menu tunes sweep it frame by frame).
+"""GB sound -> build/gbmusic/: sfxN.bin (the race effects SFX, bank $20's effect N: log_sfx),
+engines.bin (per GB racer id: its engine's wave) + waves.bin (every wave RAM heard, 16 bytes each:
+the menu tunes sweep it frame by frame). The tunes themselves are played by the GB's own driver
+translated to the 68000 (tools/ghx68.py); log_all() / sim() here are its reference
+(tools/ghxtest.py) and give the wave RAMs its tunes make heard.
 The GB's sound driver ("GHX Sound Engine v0926", one copy per bank: $20 = the race tunes, $21 =
 the title / menus', the same code) is run in PyBoy from the title screen: the frame
 update (0:008f, jp $4003) is pointed at the song's bank and song N started there (A = N, C = 0, PC = $4000). Hooks on its APU writes
 (ldh ($ffXX),a; set 7,(hl) on NRx4 = trigger) and its wave RAM load (20:4bfe) log the registers per
-frame; the order list reload (20:42af) gives the intro start, the loop start and the loop end. Songs
-4 and 3 of bank $21 (intro, course card) never reload it: they end on a short loop (16 / 64 frames,
-found in the channels' state: period()), which the GB never reaches (the next scene's song comes first).
+frame; a tune is logged until its order list (20:42af) has loaded 3 times (intro start, loop
+start, loop end), or for ONESHOT frames when it loads fewer than 2 (songs 4 and 3 of bank $21:
+intro, course card).
 Race jingles (bank 1 calls 0:00e1 = save the tune ($400c), then 0:00d2 = song B; the driver plays
 the tune on from where it was at the jingle's end): logged with the save flag set ($c339 = $ff,
-saved song 13), the end = the frame the driver goes back ($c30e): header loop = -1. 3 (start) and
-9 (finish) loop instead (168 frames from 373), 5 (ENDURANCE eliminated) ends in a held note with a
-slow vibrato that never repeats exactly: its last half is looped (period()'s fallback).
+saved song 13) until the driver goes back ($c30e); 3 (start), 5 (ENDURANCE eliminated) and 9
+(finish) do not go back: logged as the tunes.
 A small APU model (envelopes 64 Hz, length 256 Hz; no sweep: never used) turns them into the 4
 channels' state per frame, (volume 0-15, sel, f): sel = duty (ch 1-2), the wave RAM (waves.bin
-index), NR43 bit 3 (noise); f = 11-bit frequency (ch 1-3) or NR43 (noise). Stream (src/music.s): per
-frame a mask byte (bit c = channel c changed) then 3 bytes per changed channel: vol, sel << 11 | f;
-$ff = loop (songN.bin header: .l loop offset; every channel is written again there).
+index), NR43 bit 3 (noise); f = 11-bit frequency (ch 1-3) or NR43 (noise). Stream (src/music.s,
+the effects): per frame a mask byte (bit c = channel c changed) then 3 bytes per changed channel:
+vol, sel << 11 | f; $ff = the end (header: .l -1).
 Song of each GB location (Arkansas .. Mississippi): SONGS (PyBoy, the scenes' $cade); menu songs (the
 bank 0 calls of 0:0078, B = song, logged in PyBoy): MENU."""
 import os, re, sys, struct, collections
@@ -270,18 +270,6 @@ def sim(ev, n):
     return rows
 
 
-def period(rows):
-    """-> (s, P): rows[s:] repeats with the shortest period P (from the end), s the earliest such frame."""
-    n = len(rows)
-    P = next((P for P in range(1, n // 3) if rows[n - 3 * P:n - P] == rows[n - 2 * P:n]), None)
-    if P is None:  # shortcut: no exact repeat (jingle 5's held note), the last half looped (a seam)
-        return n // 2, n - n // 2
-    s = n - P
-    while s and rows[s - 1] == rows[s - 1 + P]:
-        s -= 1
-    return s, P
-
-
 def enc(rows, loop):
     """Stream of rows; $ff then back to rows[loop] (written in full there; loop None: the end, header
     -1). -> header + stream"""
@@ -320,29 +308,10 @@ def dec(data, n):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    songs = {s: (sim(ev, n), loops, ended) for s, (ev, loops, n, ended) in log_all().items()}
+    tunes = [sim(ev, n) for ev, _, n, _ in log_all().values()]
     sfx = log_sfx()
-    waves = sorted({row[2][1] for rows in [r for r, _, _ in songs.values()] + list(sfx.values()) for row in rows
-                    if row[2][0] and row[2][0] != 255})
+    waves = sorted({row[2][1] for rows in tunes + list(sfx.values()) for row in rows if row[2][0] and row[2][0] != 255})
     assert len(waves) <= 32, len(waves)  # sel: 5 bits
-    for s, (rows, loops, ended) in songs.items():
-        rows = [[(v, waves.index(w), f) if c == 2 and v else (v, w, f) for c, (v, w, f) in enumerate(r)] for r in rows]
-        rows = rows[loops[0]:loops[2] if len(loops) == 3 else None]
-        if len(loops) == 3:
-            n1 = loops[1] - loops[0]
-            if rows[:n1] == rows[n1:]:  # intro = loop (the whole tune loops): stored once
-                rows, loop = rows[:n1], 0
-            else:
-                loop = n1
-        elif ended:
-            loop = None
-        else:  # ends on a short loop
-            loop, P = period(rows)
-            rows = rows[:loop + P]
-        data = enc(rows, loop)
-        assert dec(data, 2 * len(rows) - (len(rows) if loop is None else loop)) == rows + rows[len(rows) if loop is None else loop:], s
-        open(os.path.join(OUT, s + '.bin'), 'wb').write(data)
-        print('%s: %d frames, loop at %s, %d bytes' % (s, len(rows), loop, len(data)))
     for i, rows in sfx.items():
         rows = [[(v, waves.index(w), f) if c == 2 and v and v != 255 else (v, w, f) for c, (v, w, f) in enumerate(r)] for r in rows]
         if i in (2, 3, 4):  # an engine: its wave only (music.s engine plays it)
