@@ -1,9 +1,10 @@
 """Wacky Races on the Super Burnout engine: ROM builder.
 
-Takes the original Super Burnout cart, unpacks its overlay modules, applies our patches, then fills
-the cart extension from $A00000: first the patches' data blobs (cart(), addresses known while
-patching), then the patched modules PACKED like the original ones (`--raw`: stored raw, negative size
-header, for JagMCP whose GPU unpacks slowly); the boot loop's module pointers are redirected there.
+Takes the original Super Burnout cart, unpacks its overlay modules, applies our patches, then stores
+the patches' data blobs (cart(), addresses known while patching) and the patched modules PACKED like
+the original ones (`--raw`: stored raw, negative size header, for JagMCP whose GPU unpacks slowly):
+first fit in the holes of Burnout's own 2 MB (bytes the game no longer reads, see KEEP), else in the
+cart extension from $A00000; the boot loop's module pointers are redirected to the new copies.
 Output: build/wacky.j64 (6 MB) and output/Wacky Races (Jaguar - Burnout engine).j64.
 GB-derived assets (build/car*, build/gb*: PyBoy) are made on the first build and remade when their tool changes."""
 import os, struct, sys, hashlib
@@ -19,6 +20,13 @@ CART_SIZE = 0x600000  # 6 MB: the whole ROM1 space ($800000-$DFFFFF); 4 MB until
 EXT = 0xA00000          # free cart space for our data
 BOOT = (0x99416c, 0x994784)  # boot/main loop code (module pointers live here)
 MODULES = [0x994784, 0x994e08, 0x99e4b0, 0x9d02c0, 0x9dd9b0, 0x9e11cc, 0x9ea89c, 0x9ed678]
+# Burnout's own cart bytes still read (measured 2026-12-13: a trap #0/#1 logger in every mode, 2P
+# included, then every other byte of the 2 MB randomised: arcade_check, champ, pause_quit pass, TT,
+# endurance and 2P frames unchanged); everything else is a hole for cart() and the modules.
+KEEP = [(0x800000, 0x802404), BOOT, (0x9f1ee0, 0x9f277c)]  # header/entry/file table, boot loop, trap handlers + unpackers
+KEEP_FILES = list(range(20)) + [25, 27, 33, 34, 35, 42, 44, 49, 50, 55, 59, 64, 72, 84, 85, 86]  # $802008 table: boot samples, title
+KEEP_PACKED = [0x905048, 0x8fb7e0, 0x905254]  # loaded by the boot / title modules
+DEAD = [0x9d02c0, 0x9dd9b0, 0x9e11cc, 0x9ea89c, 0x9ed678]  # modules never loaded (2P goes straight to the race)
 
 
 def load_modules(rom):
@@ -55,14 +63,43 @@ def put(mod, addr, data):
 
 
 BLOBS = []  # (cart address, data) added by patches with cart()
-BLOB0 = EXT  # blobs from here, the patched modules after them
+HOLES = []  # [start, end) free in Burnout's 2 MB (holes(), set by main), filled first
+EXT_AT = [EXT]  # next free address of the cart extension
+
+
+def holes(rom):
+    """Free [start, end) ranges of the original cart: all but KEEP, the kept packed files and the
+    track files the race still loads (track table $6e1c6 fields +0..+12), 8 bytes of margin each."""
+    L = lambda a: struct.unpack('>I', rom[a - CART:a - CART + 4])[0]
+    race = sbunpack.unpack(rom, 0x99e4b0)[0]
+    tracks = [struct.unpack('>I', race[0x661c6 + 0x56 * t + k:][:4])[0] for t in range(8) for k in (0, 4, 8, 12)]
+    streams = [0x802008 + L(0x802008 + 4 * i) for i in KEEP_FILES] + KEEP_PACKED + tracks
+    keep = sorted(KEEP + [(a, sbunpack.unpack(rom, a)[1]) for a in streams])
+    free, at = [], CART
+    for a, e in keep + [(EXT, EXT)]:
+        a0, a1 = (at + 15) & ~7, (a - 8) & ~7
+        if a1 - a0 >= 64:
+            free.append([a0, a1])
+        at = max(at, e)
+    return free
+
+
+def alloc(n):
+    """Cart address (phrase-aligned) for n bytes: first hole that fits, else the extension."""
+    for h in HOLES:
+        if h[1] - h[0] >= n:
+            a = h[0]
+            h[0] = (a + n + 7) & ~7
+            return a
+    a = EXT_AT[0]
+    assert a + n <= CART + CART_SIZE, 'cartridge full'
+    EXT_AT[0] = (a + n + 7) & ~7
+    return a
 
 
 def cart(data):
-    """Store data in the cartridge; returns its cart address (long-aligned)."""
-    a = BLOBS[-1][0] + len(BLOBS[-1][1]) if BLOBS else BLOB0
-    a = (a + 7) & ~7
-    assert a + len(data) <= CART + CART_SIZE, 'cartridge full'
+    """Store data in the cartridge; returns its cart address (phrase-aligned)."""
+    a = alloc(len(data))
     BLOBS.append((a, bytes(data)))
     return a
 
@@ -118,25 +155,26 @@ def main():
         sys.exit('%s is not Super Burnout (World) (SHA-1 %s expected)' % (ORIG, ORIG_SHA1))
     mods = load_modules(bytes(rom))
     orig = {a: bytes(m) for a, m in mods.items()}
+    HOLES[:] = holes(rom)
+    spans = [tuple(h) for h in HOLES] + [BOOT]  # the only Burnout bytes we may change (BOOT: module pointers)
     patch_modules(mods, bytes(rom))
     rom += b'\xff' * (CART_SIZE - len(rom))
     for a, data in BLOBS:
         rom[a - CART:a - CART + len(data)] = data
-    blobs_end = BLOBS[-1][0] + len(BLOBS[-1][1]) if BLOBS else BLOB0
-    at = (blobs_end + 7) & ~7
     for a in MODULES:
         if mods[a] == orig[a] and '--allraw' not in sys.argv:
+            # an unpatched module is loaded from its original bytes, which are a hole
+            assert a in DEAD, 'module %x unpatched but loaded: its original bytes may be overwritten' % a
             continue
         m = mods[a] + b'\0' * (-len(mods[a]) % 4)  # the raw copy moves longs
-        o = at - CART
         # stored raw: JagMCP unpacks slowly (>600 frames); the race module always (its ~3 s unpack
         # = a white screen between the course card and the GB start wipe)
         if a == 0x99e4b0 or '--raw' in sys.argv or '--allraw' in sys.argv:
             m = struct.pack('>i', -len(m)) + m
         else:  # packed as the original modules (the game's GPU unpacker)
             m = sbunpack.pack(bytes(m))
-        assert at + len(m) <= CART + CART_SIZE, 'cartridge full'
-        rom[o:o + len(m)] = m
+        at = alloc(len(m))
+        rom[at - CART:at - CART + len(m)] = m
         assert sbunpack.unpack(bytes(rom), at)[0][:len(mods[a])] == mods[a], 'module round trip %x' % a
         # redirect every `move.l #module,(a0)+` (20fc + address) of the boot loop
         pat = b'\x20\xfc' + struct.pack('>I', a)
@@ -149,16 +187,20 @@ def main():
             i = rom.find(pat, i + 6, b1)
         assert n, 'no pointer to module %x' % a
         print('module %06x -> %06x (%d bytes, %d refs)' % (a, at, len(m), n))
-        at = (at + len(m) + 7) & ~7
     # after a 1P race, always the pause-quit path (title module: gbmenu's podium), never Burnout's
     # results / record name entry: `tst.w $20b0 / beq.w $994324` -> bra.w $9943d6
     o = 0x9943be - CART
     assert rom[o:o + 8] == bytes.fromhex('4a7820b06700ff60')
     rom[o:o + 4] = bytes.fromhex('60000016')
-    out = os.path.join(ROOT, 'build', 'wacky.j64')
+    orig_rom, at = open(ORIG, 'rb').read(), CART
+    for a, e in sorted(spans) + [(EXT, EXT)]:  # every kept Burnout byte is untouched
+        assert rom[at - CART:a - CART] == orig_rom[at - CART:a - CART], 'kept Burnout bytes changed in %x-%x' % (at, a)
+        at = max(at, e)
+    out =os.path.join(ROOT, 'build', 'wacky.j64')
     open(out, 'wb').write(rom)
-    print(out, hashlib.sha1(rom).hexdigest()[:12], 'blobs to %06x, modules to %06x, %d KB free' % (
-        blobs_end, at, (CART + CART_SIZE - at) // 1024))
+    hfree = sum(max(0, e - a) for a, e in HOLES)
+    print(out, hashlib.sha1(rom).hexdigest()[:12], 'extension used to %06x, %d KB free (%d KB in Burnout holes)' % (
+        EXT_AT[0], (CART + CART_SIZE - EXT_AT[0] + hfree) // 1024, hfree // 1024))
     rel = os.path.join(ROOT, '..', 'output')
     if os.path.isdir(rel) and '--allraw' not in sys.argv and '--raw' not in sys.argv:
         open(os.path.join(rel, 'Wacky Races (Jaguar - Burnout engine).j64'), 'wb').write(rom)

@@ -25,7 +25,8 @@ written by Claude Code, directed and play-tested by a human.
 - **Modules**: Super Burnout is made of overlay modules (title, menus, race, results...) packed
   with an LZ format that the GPU unpacks into RAM at `$8000`. `tools/sbunpack.py` unpacks them.
   `build.py` applies the patches of `patches/` to the unpacked modules, stores the changed
-  modules in the free cartridge space from `$A00000`, packed again like the original ones
+  modules (and the patches' data) in the parts of Burnout's 2 MB the game no longer reads
+  (`KEEP` in `build.py` lists the parts still used), then from `$A00000`, packed again like the original ones
   (the race module unpacked, to load faster: the format has a "stored" mode that the game's
   unpacker handles) and points the boot loop at them. New 68000 code is
   written in `src/*.s` and assembled with `rmac`.
@@ -223,7 +224,9 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
 - **Modules** : Super Burnout est découpé en modules (titre, menus, course, résultats...)
   compressés dans un format LZ que le GPU décompresse en RAM à `$8000`. `tools/sbunpack.py`
   les décompresse. `build.py` applique les patchs de `patches/` aux modules décompressés,
-  range les modules modifiés dans l'espace libre de la cartouche à partir de `$A00000`,
+  range les modules modifiés (et les données des patchs) dans les parties des 2 Mo de Burnout
+  que le jeu ne lit plus (`KEEP` dans `build.py` liste celles encore utilisées), puis à partir
+  de `$A00000`,
   recompressés comme ceux d'origine (le module de course non compressé, pour charger plus vite :
   le format a un mode « stocké » que le décompresseur du jeu sait lire) et fait pointer la
   boucle de démarrage dessus. Le nouveau code 68000 est écrit dans `src/*.s` et assemblé avec

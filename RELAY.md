@@ -108,6 +108,9 @@ Done and verified in JagMCP (not on a real console):
   16849fa W colours, 8bd803a convoy, f39c3e0 GB contacts; 2026-12-12 746f5f6 GB end of race,
   c1b9402 W contact timing; 2026-12-13 the bug audit fixes (+ this status line); working tree
   clean after it.
+  Then (2026-12-13, committed) "BURNOUT HOLES FILLED": cart() and the patched modules fill
+  the ~1.6 MB of Burnout's 2 MB the game no longer reads (2P kept working): 1779 KB free, ROM
+  1c3f41c68af8, arcade_check + champ + pause_quit pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -1627,6 +1630,27 @@ Next steps (user's list 2026-11-29, in this order):
      Places 4+ checked (user): GB shows nothing for 4-8 (PyBoy, C52B forced 1-8, frame 160); VJ
      place=4 / place=8 + warp: no image, stop, wipe, podium with "Try again?" (its 1st text said
      FIRST: place= forces RESULT only, RPOS stays Burnout's real place 1). No change needed.
+   - BURNOUT HOLES FILLED (2026-12-13, user: "fais en sorte que cart() remplisse les trous de
+     Burnout"; 2P to be preserved). Measured which of Burnout's 2 MB the game still reads: a
+     logger on trap #1 / #0 (scratch ROM: code at cart $df8000, jmp at $9f21bc / $9f2214 = the
+     $3374 / $33cc handlers copied to $3100, log at RAM $11c000) in ARCADE, CHAMPIONSHIP, TIME
+     TRIAL, ENDURANCE and 2P (`--cheat 000020BB:01 --cheat 000020BA:00`: split-screen race, it
+     loads the same files as 1P but its own +56 objects blob), plus the 4 final track tables'
+     fields +0..+12 (36 courses). Kept (~376 KB): header/entry/file table $800000-$802404, boot
+     loop $99416c-$994784, init + trap handlers + unpackers $9f1ee0-$9f277c (copied to $3100),
+     $802008 files 0-19 (boot: samples -> $1c20cc) and 25 27 33-35 42 44 49 50 55 59 64 72 84-86
+     + $8fb7e0 / $905254 (title), $905048 (boot), the track files of fields +0..+12 ($940328-
+     $941a28). Proof: every other byte randomised -> arcade_check, champ, pause_quit pass; TT,
+     endurance and 2P frames identical. build.py: KEEP / KEEP_FILES / KEEP_PACKED / DEAD (the 5
+     never-loaded modules), holes() (the complement, 8-byte margins), alloc() = first fit in the
+     holes, else the extension; cart() and the patched modules use it; an unpatched module not in
+     DEAD stops the build; at the end every kept Burnout byte (outside holes and BOOT) is checked
+     against the original. Result: holes full, extension used to $c43270, 1779 KB free (was
+     108 KB); ROM 1c3f41c68af8, arcade_check + champ + pause_quit pass, TT / endurance / 2P frames
+     as before. Not checked: sound by ear; the 16 title-loaded files may be leftovers of
+     Burnout's menus (loaded, then overwritten by gbmenu?): ~125 KB more if their load goes.
+     A new Burnout path (e.g. a module or file loaded by a re-enabled mode) must add its data to
+     KEEP*, else it reads our blobs.
    - BUG AUDIT 2026-12-13 (user: full code audit for bugs; src/*.s, build.py, sbunpack.py,
      50_road.py, 90_racers.py, 20_tracks.py runtime parts read; RAM maps of ram.inc / road.s /
      hud.s checked for overlaps: none). Fixed: (1) ARCADE quit through the pause (RESULT 0: no
@@ -1823,7 +1847,8 @@ Race module `$99e4b0` (runs at `$8000`):
   course k; its segment list is at `$CC00` (4 bytes per 120-step segment: curve descriptor,
   bit 7 = other side; trailing segments with byte 2 = 0 are filler). Descriptors (ROM 3F:7AA0 =
   WRAM5 D000): 0 straight, 1-3 / 4-6 / 7-9 = in/hold/out of curves peaking at 30/40/60.
-- Cart: modules from `$A00000`, blobs (`build.py cart()`) from `$B00000`; `sbunpack.pack` is a
+- Cart: blobs (`build.py cart()`) then patched modules, first fit in the holes of Burnout's 2 MB
+  (build.py KEEP*: the bytes still read), else from `$A00000`; `sbunpack.pack` is a
   real LZ coder (round-trip checked; ratio ~ the original packer).
 
 ## GB roadside objects DONE (2026-11-27, 20_tracks.py, verified in JagMCP slot 0: GB colours,
