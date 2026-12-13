@@ -7,7 +7,8 @@
 ; the tile in each palette (NPAL x P rows), then the planks ($6ef60, 88 16-bit px per row: px 0-5 / 82-87 = Burnout's shoulders
 ; -> 0, transparent: the ground colour shows; px 6-81 = the road). The track file uses only these.
 ; ZTAB = cart table of 36 longs (course = slot + 9 x set $2152, sets 0-3) -> word NH, then the bridges
-; (first, end) in half entries, $ffff. GROUNDRAM gets the course's ground per half entry (16
+; (first, end) in half entries, $ffff, then runs (first half entry, count, RGB) of the GB ground around
+; the surfaces written over it, $ffff. GROUNDRAM gets the course's ground per half entry (16
 ; units; the GPU reads word (distance >> 4)): NH words, W's inside a bridge, G's elsewhere, colour
 ; = ramp[(4 i) & 255] (inside a bridge i counts from its start: the GB shot's planks / rails line
 ; up with the road tile's); and its last 1 KB (negative distances: the grid behind the line) G's.
@@ -112,7 +113,7 @@ B_CMD	equ	$f02238
 .br:	moveq	#0,d3
 	move.w	(a3)+,d3		; a bridge's first half entry ($ffff: no more)
 	cmp.w	#$ffff,d3
-	beq.s	.neg
+	beq.s	.run
 	move.w	(a3)+,d4		; its end
 	sub.w	d3,d4
 	lea	GROUNDRAM,a2
@@ -125,6 +126,19 @@ B_CMD	equ	$f02238
 	and.w	#510,d5
 .bn:	dbra	d4,.bl
 	bra.s	.br
+.run:	moveq	#0,d3			; the GB ground around the surfaces (20_tracks.py shore()):
+	move.w	(a3)+,d3		; first half entry ($ffff: no more), count, RGB colour
+	cmp.w	#$ffff,d3
+	beq.s	.neg
+	move.w	(a3)+,d4
+	move.w	(a3)+,d0
+	lea	GROUNDRAM,a2
+	add.l	d3,d3
+	adda.l	d3,a2
+	bra.s	.rn
+.rl:	move.w	d0,(a2)+
+.rn:	dbra	d4,.rl
+	bra.s	.run
 .neg:	lea	GROUNDRAM+$1fc00,a2	; negative distances
 	move.w	#511,d1
 .nl:	move.w	d1,d5

@@ -19,7 +19,7 @@ DELAY, FRAMES = 120, 9000  # each location has one special surface type (1-4): a
 def surface(rom, k):
     """Location k's ARCADE course -> surface type per GB step."""
     d = open(os.path.join(gbrace.BUILD, 'gbtrack', 'arcade%d.bin' % k), 'rb').read()
-    return [rom[0x641c + 3 * d[4 * s + 3] + t] for s in range(len(d) // 4) for t in range(3) for _ in range(40)]
+    return [rom[0x641c + 3 * d[4 * s + 3] + 2 - t] for s in range(len(d) // 4) for t in range(3) for _ in range(40)]  # thirds last first
 
 
 def longest(typ):

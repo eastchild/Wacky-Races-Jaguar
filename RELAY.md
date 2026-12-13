@@ -123,6 +123,15 @@ Done and verified in JagMCP (not on a real console):
   Then (2026-12-13, committed) "HUD / PLAYER GONE, CARS DOUBLED": the GB hit sequence gets a
   guard step and the GPU template writers clear the LINK bits / mask w (a bad sprite triple no
   longer sticks until the race's end). ROM f9c0972dd196, arcade_check + champ + pause_quit pass.
+  Then (2026-12-13, committed) item 7 "SURFACES PLACED AND FADED AS THE GB": the 641c thirds
+  are last first (every surface was misplaced by up to 2 thirds), shore fades of the ground,
+  river / lava / ice on the road tile + palettes, Oregon bridge tile fixed. ROM 3ffcb165f1c1,
+  arcade_check + champ + pause_quit pass.
+  PENDING USER VALIDATION (next step, the user plays it): the rendering of the rivers
+  (Mississippi's river, Hawaii's lava flows, the water under the Arkansas / Oregon bridges) and
+  of the bridges (Arkansas logs, Missouri planks, Oregon planks at a fixed 62% width, Nevada's
+  level crossings), plus Alaska's ice, against the Game Boy. Until the user confirms, treat
+  these as unvalidated; their remarks go in item 7 "SURFACES PLACED AND FADED AS THE GB".
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -651,6 +660,47 @@ Next steps (user's list 2026-11-29, in this order):
        (Missouri black chasm, Nevada rails), W ramp under the bridge = that ground colour.
        Verified on screen: many grey planks, black gaps, chasm unbroken both sides.
        VJ tip: two runs with the same GDB port hang the shell (vj_ram / gdb ports must differ).
+     - SURFACES PLACED AND FADED AS THE GB (2026-12-13, user: "pas sûr du rendu des rivières
+       (Mississippi) ni de la lave (Hawaii)"). GB truth (PyBoy, ARCADE, P = seg * 120 + C1D6):
+       - Table 01:641c's 3 bytes per segment value are the thirds LAST FIRST: Hawaii seg 14
+         (0x26 = 0,0,4) explodes at P 1803 (C1FF) and shows its lava at the bottom line from P
+         ~1801, i.e. data step 1683 = its FIRST third; Alaska 0x1c (3,0,0) sets C1E0 = 4 (ice)
+         from step 83, 0x1a (0,0,3) ends it at step 42; Oregon 0x2e / Arkansas 0x12 (2,2,0) set
+         C532 (bridge; C1C3 forced 0 to lift the car-0 exemption) from step ~42 to the segment's
+         end. Fixed in 20_tracks.py bridges() and tools/gbsurface.py surface() (2 - third): the
+         symmetric values (river 0xc, 0x5, 0x11, 0x14, 0x1b, 0x28...) did not move; the others
+         moved 40 steps (Hawaii's first TT lava 1258 -> 1224, now right behind its ramp;
+         Arkansas TT bridge 2 1428 -> 1462, now exactly between its posts 1465-1524). road.s
+         rules follow (road.json 'surf').
+       - The GB fades the GROUND as the road palettes over the shores (Mississippi: grass ->
+         blue over ~40 steps before and after the river, e.g. P 1041 lines 104-124 (168,184,104)
+         ... (48,152,224)); the Jaguar's ground switched at once from the grass ramp to W, so the
+         road (roadpal's fade) looked blue where the ground was still grass. tools/gbroadpal.py now
+         also measures 'ground' (line GLINE 134, columns 0-2 / 157-159, data step P - GDELAY 116;
+         calibration: line 128 = P - 114, line 138 = P - 118) keyed as the road palettes;
+         20_tracks.py shore() -> ZTAB runs (first half entry, count, RGB) after the bridges'
+         list, written by roadcol over GROUND: segments with a surface + the first third after
+         one, outside the spans (W there) and only non-grass colours (~95 KB for 36 courses; all
+         colours per half entry would be 525 KB).
+       - River / lava / ice (BRIDGED = locations 0 3 6 7 are the only type 2): the GB keeps its
+         road rows and recolours them, so only the bridges get the shot tile (roadtex src); the
+         others show the road tile in roadpal's palettes (lava bands, water) like the GB.
+       Verified in Virtual Jaguar (TIME TRIAL, Mississippi Right x8 frames ~4065-4140, Hawaii
+       Right x1 ~3790-3910) next to PyBoy frames at the same places; arcade_check passes.
+       Then (user: "vérifie aussi la glace d'Alaska et les ponts"): each location's TIME TRIAL
+       surface vs a GB ARCADE one of the same length, the Jaguar car held by GDB (test/vj_ram.py
+       stop=E centre) just before / on it, PyBoy at the same relative step. Arkansas bridge 2,
+       Missouri planks, Nevada rails, Alaska ice: as the GB (Alaska's road is bluish before this
+       TT ice: GB palettes of that segment pair, the ARCADE shot's context differs). OREGON was
+       wrong (never screenshotted before; its shot was at the wrong third until the fix above):
+       - the shot's bridge depth reached the far bank (lines <= 103): full-width rows of it
+         repeated along the bridge -> roadtex(src) ends the tile where the water at x 0 does
+         (not CROSS);
+       - the GB draws Oregon's bridge out of the road's perspective (40% of the road far, 90%
+         near), so unprojected rows made a bridge of changing width -> its planks stretched to
+         the rows' upper-quartile width (62%), centred, water each side (Arkansas: full-width
+         logs, untouched).
+       ROM 3ffcb165f1c1, arcade_check + champ + pause_quit pass.
    - SUPER BURNOUT CLEANUP DONE (2026-12-03, user: "nettoyage des elements Super Burnout, garde le
      mode 2 joueurs"). Reachability: gbmenu leaves through the title's $a3a4, which sets $20ae = 0
      and $20ba = $204c (0 race, 3 TIME TRIAL; never 2); the pause quit sets $20ae = 0 too. The boot

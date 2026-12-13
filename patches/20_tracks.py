@@ -153,6 +153,8 @@ PACE = 2  # racers move 1 / 2^PACE as far per frame (GB pace, see apply; road.s 
 GBC, GBD, PERSPTAB, PERSPN = 30, 120, 0x17fa0, 420
 SURF = (0, 1, 2, 3, 6, 7, 8)  # locations with a special surface drawn (bridges(), tools/gbsurface.py): type 2
 # bridges / crossings (0 3 6 7), 4 Hawaii's lava flows, 3 Alaska's ice, 1 Mississippi's river (all but NY / Michigan)
+BRIDGED = (0, 3, 6, 7)  # type 2: the road has other rows on the surface (the planks: roadtex of the GB shot);
+# on the river / lava / ice the GB keeps its road rows and only recolours them (roadpal's palettes)
 CROSS = (3, 7)  # ground under the surface from the GB screen (roadtex's ground column), not from the
 # water's band ramp: Nevada's level crossing (rails across the whole width), Missouri's chasm (black;
 # the ramp, sampled at one line, mixed in the cliffs' browns)
@@ -426,7 +428,9 @@ def bridges(k, name, n):
     if k not in SURF:
         return []
     segs, _ = segments(k, name)
-    t = [GBR[0x641c + 3 * sg[3] + i // 40] != 0 for sg in segs for i in range(120)]
+    # the table's 3 bytes are the thirds LAST FIRST (GB-measured 2026-12-13: Hawaii's 0x26 (0, 0, 4)
+    # explodes and shows its lava in the segment's first third, Alaska's 0x1c (3, 0, 0) ices the last)
+    t = [GBR[0x641c + 3 * sg[3] + 2 - i // 40] != 0 for sg in segs for i in range(120)]
     out, q = [], 0
     while q < len(t):
         if t[q]:
@@ -437,6 +441,47 @@ def bridges(k, name, n):
             q = q1
         q += 1
     return out
+
+
+def shore(k, name, n, brs):
+    """GB ground beside the road around the special surfaces: the GB fades it with the road's palettes
+    (grass -> river / lava / ice over the surface segments, back after them), so the ground keyed as
+    roadpal's palettes (tools/gbroadpal.py 'ground') over the segments with a surface and the first
+    third after one, outside the surfaces themselves (their W ramp, tools/gbsurface.py) and only
+    where it is not a grass colour (the bands' ramp has those: ~90 KB of runs for the 36 courses
+    instead of ~500) -> roadcol runs: (first half entry, count, RGB word) words. A half entry h shows
+    data step h / 2 / STEP - 120."""
+    gnd = json.load(open(os.path.join(ROOT, 'build', 'gbroadpal', 'pal%d.json' % k)))['ground']
+    grass = {tuple(c) for c in json.load(open(os.path.join(ROOT, 'build', 'gbground', 'ramp%d.json' % k)))['ramp']}
+    segs, _ = segments(k, name)
+    b3 = lambda s: segs[s][3] if 0 <= s < len(segs) else -1
+    has = lambda s: 0 <= s < len(segs) and any(GBR[0x641c + 3 * segs[s][3] + t] for t in range(3))
+    inside = {h for a, b in brs for h in range(2 * a, 2 * b)}
+    col = {}  # zone half entry -> measured colour (None: not measured)
+    for h in range(2 * n):
+        q = int(h / 2 / STEP) - 120
+        s = q // 120
+        if q >= 0 and (has(s) or has(s - 1) and q % 120 < 40) and h not in inside:
+            c = gnd.get('%d,%d,%d' % (b3(s - 1), b3(s), q % 120))
+            if not c or tuple(c) not in grass:
+                col[h] = rgb16(c) if c else None
+    out, run = [], []
+    for h in sorted(col) + [None]:  # per zone (consecutive half entries): unmeasured = the nearest measured
+        if run and (h is None or h != run[-1] + 1):
+            known = [x for x in run if col[x] is not None]
+            for x in run if known else ():
+                y = min(known, key=lambda y: abs(y - x))
+                if abs(y - x) > 4:  # a stretch never measured (another set's segment pair): the ramp
+                    continue
+                c = col[y]
+                if out and out[-1][0] + out[-1][1] == x and out[-1][2] == c:
+                    out[-1][1] += 1
+                else:
+                    out.append([x, 1, c])
+            run = []
+        if h is not None:
+            run.append(h)
+    return b''.join(struct.pack('>3H', *r) for r in out)
 
 
 def roadpal(k, lens):
@@ -542,6 +587,10 @@ def roadtex(k, src=None, depth=None, pals=None):
     if src:  # rows up to depth GB steps past the car (distance 32 j + 16 from the camera)
         j1 = min(j1, int((depth * 32 * STEP + PMAP[2] - 16) / 32))
         im = Image.open(src).convert('RGB')
+        if k not in CROSS:  # over water: the shot's bridge ends where the water beside it does (Oregon's
+            # depth reached the far bank: full-width rows of it repeated along the bridge)
+            w0 = im.getpixel((0, round(line(j0))))
+            j1 = next((j for j in range(j0, j1) if im.getpixel((0, round(line(j)))) != w0), j1)
     p = j1 - j0
     rows, other, gnd = [], Counter(), []
     for r in range(p):
@@ -556,6 +605,16 @@ def roadtex(k, src=None, depth=None, pals=None):
         pal = max(pals, key=lambda q: len(ly & set(q)))
         rows.append([pal.index(c) if c in pal else 3 for c in px])
         other.update(c for c in px if c not in pal)
+    if src and k not in CROSS:
+        # a bridge narrower than the road (Oregon): the GB draws it out of the road's perspective (40%
+        # of the road far, 90% near), so unprojected rows gave a bridge whose width changes along
+        # it; its planks are stretched to the upper quartile of the rows' widths (Oregon: 62% of the road) instead, water each side
+        w = rgb16(im.getpixel((0, round(line(j0)))))
+        ext = [(min(i for i, c in enumerate(r) if c != w), max(i for i, c in enumerate(r) if c != w)) for r in rows]
+        if sum(a > 2 and b < 73 for a, b in ext) > p // 2:
+            f = sorted(b - a + 1 for a, b in ext)[3 * p // 4]
+            x0 = (76 - f) // 2
+            rows = [[w] * x0 + [r[a + i * (b - a + 1) // f] for i in range(f)] + [w] * (76 - x0 - f) for r, (a, b) in zip(rows, ext)]
     if src:
         return p, rows, j0, gnd
     if pals is None:
@@ -669,7 +728,7 @@ def apply(mods):
             gpals = roadpal(k, [lens[runs.index((s2, slot, b, k))] for s2 in range(len(SETS))])
             tp, trows, other = roadtex(k, pals=gpals[0])
             bp, brows, bj0, bgnd = roadtex(k, os.path.join(ROOT, 'build', 'gbsurface', 'water%d.png' % k),
-                                json.load(open(os.path.join(ROOT, 'build', 'gbsurface', 'water%d.json' % k)))['depth']) if k in SURF else (0, [], 0, [])
+                                json.load(open(os.path.join(ROOT, 'build', 'gbsurface', 'water%d.json' % k)))['depth']) if k in BRIDGED else (0, [], 0, [])
             # bridge entry t (from its start) = the shot's offset t + the car's from the camera (the
             # shot has the car at the bridge's start): the planks start where the GB's do, no seam
             jc = round((PMAP[2] - 16) / 32)
@@ -683,12 +742,14 @@ def apply(mods):
         tp, trows, other, bp, brows, kept, nums, brow, bgnd = roads0[slot]
         brs = bridges(k, SETS[st], n)
         rows = [struct.pack('>H', nums[st][i] * tp + i % tp) for i in range(n)]
-        for e0, e1 in brs:  # bridges: the planks' rows after the road's
+        for e0, e1 in brs if k in BRIDGED else ():  # bridges: the planks' rows after the road's
             rows[e0:e1] = [struct.pack('>H', len(kept) * tp + brow(i - e0)) for i in range(e0, e1)]
         segs = segments(k, SETS[st])[0]
         surf.append((max(GBR[0x641c + 3 * sg[3] + t] for sg in segs for t in range(3)), brs))
-        # the ground per half entry (roadcol builds it): its length, then the bridges' half entries
-        zgr.append(cart(struct.pack('>H', 2 * (n + 256)) + b''.join(struct.pack('>HH', 2 * a, 2 * b) for a, b in brs) + bytes.fromhex('ffff')))
+        # the ground per half entry (roadcol builds it): its length, the bridges' half entries, then
+        # the GB ground measured around the surfaces (shore())
+        zgr.append(cart(struct.pack('>H', 2 * (n + 256)) + b''.join(struct.pack('>HH', 2 * a, 2 * b) for a, b in brs)
+                        + bytes.fromhex('ffff') + shore(k, SETS[st], n, brs) + bytes.fromhex('ffff')))
         slope = hills(k, SETS[st], n)
         data = b''.join(rows[i] + struct.pack('bb', slope[i], curv[i]) for i in range(n))
         img, mpath = minimap(curv)

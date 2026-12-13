@@ -104,7 +104,9 @@ written by Claude Code, directed and play-tested by a human.
   minimum speed; a small hop when slow), over Mississippi's river and Hawaii's lava.
 - Special surfaces of the Game Boy, drawn and with their rules: bridges and Nevada's level
   crossings (speed limited), Mississippi's river (crawl through it unless you jump), Hawaii's lava
-  (explodes unless you jump or have a shield), Alaska's ice (the car slides).
+  (explodes unless you jump or have a shield), Alaska's ice (the car slides). They lie exactly
+  where the Game Boy puts them, and the road and the ground fade into them over the shores as
+  on the Game Boy.
 - Items: a W starts the Game Boy roulette in the BONUS box, then **C** uses the item: turbo
   (one big or three small), three homing projectiles that stop the opponent they reach (two
   kinds), the W shield (turbo too, the car's colours cycle to blue), the ghost shield (the car
@@ -315,7 +317,9 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   si elle est lente), par-dessus la rivière du Mississippi et la lave d'Hawaii.
 - Surfaces spéciales du Game Boy, affichées et avec leurs règles : ponts et passages à niveau
   du Nevada (vitesse limitée), rivière du Mississippi (on la traverse au ralenti sans sauter),
-  lave d'Hawaii (explosion sans saut ni bouclier), glace d'Alaska (la voiture glisse).
+  lave d'Hawaii (explosion sans saut ni bouclier), glace d'Alaska (la voiture glisse). Elles sont
+  placées exactement comme sur le Game Boy, et la route comme le sol s'y fondent sur les rives
+  comme sur le Game Boy.
 - Objets à utiliser : un W lance la roulette du Game Boy dans la case BONUS, puis **C** utilise
   l'objet : turbo (un gros ou trois petits), trois projectiles à tête chercheuse qui arrêtent
   l'adversaire atteint (deux sortes), le bouclier W (avec turbo, les couleurs de la voiture
