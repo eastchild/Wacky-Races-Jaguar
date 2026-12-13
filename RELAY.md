@@ -115,8 +115,11 @@ Done and verified in JagMCP (not on a real console):
   the 68000 plays the tunes from the GB scores (the logged song / menu / jingle streams gone):
   2257 KB free, ROM 1de16f4cd8ef, ghxtest + arcade_check + champ + pause_quit pass.
   Then (2026-12-13, committed) "USER TEST FIXES 2026-12-13": pause freezes the opponents,
-  TURBO plays its GB jingle 8, A fires / C brakes; the horizon drop not reproduced (asked the
-  user). ROM 4a462e2a0d9a, ghxtest + arcade_check + champ + pause_quit pass.
+  TURBO plays its GB jingle 8, A fires / C brakes. ROM 4a462e2a0d9a, ghxtest + arcade_check +
+  champ + pause_quit pass.
+  Then (2026-12-13, committed) "HORIZON DROP": the missile entry first in the objects file
+  (mdraw no longer moves it ~700 entries before the GPU restart at the line). ROM f5c3ed1e3a77,
+  arcade_check + champ + pause_quit pass.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -1710,6 +1713,19 @@ Next steps (user's list 2026-11-29, in this order):
      bus contention, at "a few seconds after the start"; mdraw (before the GPU restart) stays at
      VC 521; nothing seen on screen. Asked the user for details. ROM 4a462e2a0d9a, arcade_check +
      champ + pause_quit pass.
+   - HORIZON DROP 2026-12-13 (user: "sur tous les circuits ... entre 4 et 5 secondes après le
+     décompte, sur une ligne droite"). Cause: the missile entry (road.s) was the objects file's
+     last entry; when the player reaches the line (last on the grid, ~3.6 s after GO) mdraw sorts
+     it back to the car, ~700 entries at 24 swaps a frame = ~30 frames of long mdraw, which runs
+     in the race ISR BEFORE the GPU restart ($8b1e < $8b3c): the restart ~10 half-lines late, the
+     raster ISR's sky phase ends lower = the horizon down (the VC 14-15 above at music.s was the
+     same delay). Fix: 20_tracks.py o1 puts the missile entry first (blank, pos 0, MEND 0): it only
+     moves forward, a few entries after the line. Objects it passed sit 6 bytes lower: road.json
+     contact offsets 6*i+6, road.s `find` subtracts 6 when the table offset is <= MOFF;
+     arcade_check reads the W at -12/-6/0. Diagnostic ROM (VC > 10 at music.s entry -> flag):
+     no hit at frames 2110-2150 (before: every frame), VC 2-6 over ~1900 race frames. ROM
+     f5c3ed1e3a77, arcade_check (W moved -6, blanked) + champ + pause_quit pass. Not checked: the
+     screen itself in VJ (headless rows were identical before too).
    - BUG AUDIT 2026-12-13 (user: full code audit for bugs; src/*.s, build.py, sbunpack.py,
      50_road.py, 90_racers.py, 20_tracks.py runtime parts read; RAM maps of ram.inc / road.s /
      hud.s checked for overlaps: none). Fixed: (1) ARCADE quit through the pause (RESULT 0: no

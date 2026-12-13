@@ -702,13 +702,16 @@ def apply(mods):
         widths = gfxs[run][2]
         # x even: its bit 0 = REFLECT (GPU $f03a8c; Burnout's left-side objects): an odd x drew the
         # bitmap mirrored, leftwards from XPOS (bridge posts GB x +-80 -> +-393: one width off)
-        o1 = b''.join(struct.pack('>HBBh', e, t0 + combos.index(c), 0, (x - left(widths[combos.index(c)])) & ~1)
-                      for e, c, x, kd, gx in objs)
-        o1 += struct.pack('>HBBh', 0xfffe, t0 + ntypes - 1, 0, 0) + bytes.fromhex('ffff')  # the missile entry (road.s)
-        ends.append(len(o1) - 8)
+        # the missile entry (road.s) first, blank at entry 0: parked there before the line, it only goes
+        # a few entries forward once the line is passed (from the file's end, its ~700-entry move ran
+        # before the GPU restart for ~30 frames: the horizon went down; user 2026-12-13)
+        o1 = struct.pack('>HBBh', 0, t0 + ntypes - 1, 0, 0) + b''.join(
+            struct.pack('>HBBh', e, t0 + combos.index(c), 0, (x - left(widths[combos.index(c)])) & ~1)
+            for e, c, x, kd, gx in objs) + bytes.fromhex('ffff')
+        ends.append(0)
         miss.append([t0 + combos.index(c) for c in MISS])
         # contacts (50_road.py): entry, kind, GB x, half-width, byte offset in the objects file, type
-        roads.append([(e, kd, gx, ROADK[kd], 6 * i, t0 + combos.index(c)) for i, (e, c, x, kd, gx) in enumerate(objs) if kd in ROADK])
+        roads.append([(e, kd, gx, ROADK[kd], 6 * i + 6, t0 + combos.index(c)) for i, (e, c, x, kd, gx) in enumerate(objs) if kd in ROADK])
         assert objs_at + max(len(o1), len(o2)) <= GFX_END, 'GB objects do not fit'
         new[52], new[56] = sbunpack.pack(o1), sbunpack.pack(o2)
         g, blocks, _ = gfxs[run]

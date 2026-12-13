@@ -14,8 +14,9 @@
 ; other frame: vdesc), 13 lightning: opponents stopped 120 frames and hit (zap), bolts (hud.s). Turbo (GB C1D0 timer, C1D1 bonus then
 ; -4 per frame): the player moves BV * 7 / 64 more position units per frame (GB: +255 on ~472 =
 ; +54%). Projectile: 60 frames, 2 entries per frame ahead of the player, homing on the rival (pack; lateral
-; step 3 GB units), hit = that racer's crash; drawn by the objects file's missile entry (parked at
-; MEND[slot] at race start, moved in sorted order: objects it moved back past sit 6 bytes higher).
+; step 3 GB units), hit = that racer's crash; drawn by the objects file's missile entry (first in the
+; file, parked at MEND[slot] = 0 before the line, moved in sorted order: objects it moved forward past
+; sit 6 bytes lower).
 ; Tables are per course: slot + 9 x set (sidx). Kind 5 CHECK POINT: TIME +65; ENDURANCE: elim.
 ; GB surfaces (01:63b1, player only: the GB's opponents are a convoy, see pack) and
 ; the ramp jump (01:538e, kind 9): see surf / ramp. Speeds: GB unit x SPK (Burnout's full ~3370 = the
@@ -606,13 +607,13 @@ top3:	move.w	POSN,RPOS
 	dbra	d5,.pl
 	rts
 
-; a0 = table entry -> a2 = its objects file entry. The missile entry starts after every object;
-; each object it moves back past sits 6 bytes higher: those from its place MOFF on (not by the
+; a0 = table entry -> a2 = its objects file entry. The missile entry starts before every object;
+; each object it moves forward past sits 6 bytes lower: those up to its place MOFF (not by the
 ; entry value: the missile entry takes the same values, a W picked next to it blanked the missile)
 find:	move.w	4(a0),d0
 	cmp.w	MOFF,d0
-	bcs.s	.ok
-	addq.w	#6,d0
+	bhi.s	.ok
+	subq.w	#6,d0
 .ok:	lea	OBJS,a2
 	adda.w	d0,a2
 	rts
@@ -1239,8 +1240,8 @@ mdraw:	tst.w	RESULT			; TTF: 0 until the start, then +1 per VBlank until the res
 .lo:	cmp.l	#$fffd,d7
 	bls.s	.cap
 	move.w	#$fffd,d7
-.cap:	moveq	#23,d5			; at most 24 swaps a frame (ISR time; the first move after the line
-.fw:	lea	6(a2,d6.w),a3		; comes from the file's end: ~700 entries, over ~30 frames)
+.cap:	moveq	#23,d5			; at most 24 swaps a frame (before the GPU restart: a long move delays
+.fw:	lea	6(a2,d6.w),a3		; it, the horizon goes down; from the file's start: a few after the line)
 	cmp.w	(a3),d7			; next entry before the target: swap forward
 	bls.s	.bk
 	bsr	swap

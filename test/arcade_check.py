@@ -71,11 +71,11 @@ def main():
                 shot = True
                 print('shot at entry %d' % e)
             if shot and 'W' not in ok and e > w[0] + 5:
-                ents = [struct.unpack('>HBBh', rd(road['objs'] + w[4] + d, 6)) for d in (-6, 0, 6)]
+                ents = [struct.unpack('>HBBh', rd(road['objs'] + w[4] + d, 6)) for d in (-12, -6, 0)]  # the missile entry moves forward: objects it passed sit 6 lower
                 at = next(i for i in (1, 2) if ents[i][0] == w[0])
                 ok['W'] = ents[at][1] == road['blank'] and ents[at - 1][1] != road['blank']
                 print('W at entry %d: %s (before it: %s), %s, missile entry at %d (W table offset %d)' % (
-                    w[0], ents[at], ents[at - 1], 'moved +6' if at == 2 else 'not moved',
+                    w[0], ents[at], ents[at - 1], 'not moved' if at == 2 else 'moved -6',
                     struct.unpack('>H', rd(0x161e40, 2))[0], w[4]))
             if 'W' in ok and not warped:
                 wr(RB + 0x24, b'%08x' % (struct.unpack('>I', rd(0x20c4, 4))[0] - 100 * 32))
