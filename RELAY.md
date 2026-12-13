@@ -102,9 +102,12 @@ Done and verified in JagMCP (not on a real console):
   GB's (1ST / 2ND / 3RD, not in TIME TRIAL; the car stops, the wipe, white, podium), places 1-8,
   TIME TRIAL and the ENDURANCE win verified; then "W VANISHES AT THE CAR" (road-object contacts
   8 GB steps earlier as the GB, find by MOFF), ROM 65a80cec60e4, arcade_check + champ pass.
+  Then (2026-12-13) "BUG AUDIT 2026-12-13": ARCADE pause quit -> the title (was a stale podium),
+  build.py --raw keeps output/, test/pause_quit.py; ROM 8ab3623d9181, arcade_check + pause_quit pass.
   Committed (branch feat/super_burnout_engine, not pushed): 2026-12-09 212b537 card jingle,
   16849fa W colours, 8bd803a convoy, f39c3e0 GB contacts; 2026-12-12 746f5f6 GB end of race,
-  c1b9402 W contact timing (+ this status line); working tree clean after it.
+  c1b9402 W contact timing; 2026-12-13 the bug audit fixes (+ this status line); working tree
+  clean after it.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -1624,6 +1627,20 @@ Next steps (user's list 2026-11-29, in this order):
      Places 4+ checked (user): GB shows nothing for 4-8 (PyBoy, C52B forced 1-8, frame 160); VJ
      place=4 / place=8 + warp: no image, stop, wipe, podium with "Try again?" (its 1st text said
      FIRST: place= forces RESULT only, RPOS stays Burnout's real place 1). No change needed.
+   - BUG AUDIT 2026-12-13 (user: full code audit for bugs; src/*.s, build.py, sbunpack.py,
+     50_road.py, 90_racers.py, 20_tracks.py runtime parts read; RAM maps of ram.inc / road.s /
+     hud.s checked for overlaps: none). Fixed: (1) ARCADE quit through the pause (RESULT 0: no
+     top3, TOP3 / RPOS are another race's) fell into gbmenu .arc's "not qualified" branch: podium
+     "Try again?" with the previous race's racers and place ("number 0" after power-on). Now
+     RESULT 0 -> $2146 cleared, the title, as CHAMPIONSHIP / TIME TRIAL. Burnout's race quit is
+     * + # on pad 1 (race $a7fc, also while paused; pad 2: $acfc; the pause menu's A / B / C only
+     set volumes; $a260 is the demo's exit). (3) roadcol.s comment: ZTAB has 36 longs (4 sets).
+     (4) sbunpack.pack: dead `o < best_o` test dropped (output unchanged). (5) `build.py --raw`
+     no longer overwrites output/'s ROM. Checked, NOT a bug: a W taken in TIME TRIAL while an
+     item is held / the roulette runs is not counted in TTPICK: the GB does the same (01:5190
+     `ld a,(c1f1) / and a / ret nz` before the TIME TRIAL branch and CB22's increment 01:51a4).
+     New test: test/pause_quit.py (see Tools). Verified: build OK (ROM 8ab3623d9181, 108 KB
+     free), arcade_check + pause_quit pass. Not run: champ check, real hardware.
    - W VANISHES AT THE CAR (2026-12-12, user: on the GB a picked W disappears, not here). GB
      (PyBoy, gb_race.state, A held, centred): road objects are freed at distance $78 (passed: the
      entry e 20_tracks.py gives them) but the contact window 01:50dd is $70-$77: the W vanishes
@@ -1707,7 +1724,9 @@ Known open issues:
   qual cup tp]` logs the race / road.s / result / menu state through the GDB stub and can force
   states (see its docstring). `test/arcade_check.py [ROM]`: AUTOMATED CHECK (~1 min, exit 1 on a
   failure): the GB countdown ran, after a shot a W pickup hides the W and not its neighbour,
-  the race's end sets RESULT (verified to fail on a ROM with the old road.s find). GDB stub (`--option virtualjaguar_gdb_stub=enabled --option
+  the race's end sets RESULT (verified to fail on a ROM with the old road.s find).
+  `test/pause_quit.py [ROM]` (~90 s, exit 1 on a failure): ARCADE race, Pause, * + # (Burnout's
+  quit): back in gbmenu's title (RESULT 0, $2146 0, ROADON 1), no podium. GDB stub (`--option virtualjaguar_gdb_stub=enabled --option
   virtualjaguar_gdb_port=N`): `test/vj_gdb.py N DELAY OUT addr:len ...` reads memory while it
   runs (no halt: a `\x03` halt ended the headless run); ~2 KB per packet, a few KB/s of host time,
   so dump only the ranges needed (2 MB is too slow); TOM registers read back unreliable. Monitor

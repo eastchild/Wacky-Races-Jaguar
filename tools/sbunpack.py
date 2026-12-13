@@ -96,7 +96,7 @@ def pack(data):
                 n = 0
                 while i + n < len(data) and data[j + n] == data[i + n] and n < 4000:
                     n += 1
-                if n > best_n + 1 or (n > best_n and o < best_o):
+                if n > best_n + 1:
                     best_n, best_o = n, o
         if best_n >= 3 and fits(best_n - 1, best_o):
             n = best_n - 1  # copy n+1 bytes

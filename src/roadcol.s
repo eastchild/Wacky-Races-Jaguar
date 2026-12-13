@@ -6,7 +6,7 @@
 ; road texture: 2 px per byte = (index0 x 4 + index1) x 4, a long offset in the pair LUT), word PB, PB rows of 76 RGB words (the bridges' planks); written to road buffer rows:
 ; the tile in each palette (NPAL x P rows), then the planks ($6ef60, 88 16-bit px per row: px 0-5 / 82-87 = Burnout's shoulders
 ; -> 0, transparent: the ground colour shows; px 6-81 = the road). The track file uses only these.
-; ZTAB = cart table of 27 longs (course = slot + 9 x set $2152) -> word NH, then the bridges
+; ZTAB = cart table of 36 longs (course = slot + 9 x set $2152, sets 0-3) -> word NH, then the bridges
 ; (first, end) in half entries, $ffff. GROUNDRAM gets the course's ground per half entry (16
 ; units; the GPU reads word (distance >> 4)): NH words, W's inside a bridge, G's elsewhere, colour
 ; = ramp[(4 i) & 255] (inside a bridge i counts from its start: the GB shot's planks / rails line

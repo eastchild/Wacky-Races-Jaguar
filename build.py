@@ -160,7 +160,7 @@ def main():
     print(out, hashlib.sha1(rom).hexdigest()[:12], 'blobs to %06x, modules to %06x, %d KB free' % (
         blobs_end, at, (CART + CART_SIZE - at) // 1024))
     rel = os.path.join(ROOT, '..', 'output')
-    if os.path.isdir(rel) and '--allraw' not in sys.argv:
+    if os.path.isdir(rel) and '--allraw' not in sys.argv and '--raw' not in sys.argv:
         open(os.path.join(rel, 'Wacky Races (Jaguar - Burnout engine).j64'), 'wb').write(rom)
 
 

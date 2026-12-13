@@ -151,7 +151,11 @@ gbmenu:	move.l	$100.w,SAVEISR
 .arc:	move.w	$214e.w,RACER
 	move.w	$2148.w,d1
 	move.w	d1,CHAL
-	move.w	$2154.w,d2		; GB rule: places 1-3 qualify (road.s RESULT; $ff = TIME out)
+	tst.w	$2154.w			; quit by the pause menu (RESULT 0): no podium (TOP3 / RPOS are
+	bne.s	.res			; another race's), the title, as CHAMPIONSHIP / TIME TRIAL
+	clr.w	$2146.w
+	bra	title
+.res:	move.w	$2154.w,d2		; GB rule: places 1-3 qualify (road.s RESULT; $ff = TIME out)
 	subq.w	#1,d2
 	cmp.w	#3,d2
 	bcs.s	.qq
