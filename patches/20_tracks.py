@@ -158,10 +158,11 @@ BRIDGED = (0, 3, 6, 7)  # type 2: the road has other rows on the surface (the pl
 CROSS = (3, 7)  # ground under the surface from the GB screen (roadtex's ground column), not from the
 # water's band ramp: Nevada's level crossing (rails across the whole width), Missouri's chasm (black;
 # the ramp, sampled at one line, mixed in the cliffs' browns)
-# Missouri: the GB draws its bridge's planks at a near fixed spacing in screen lines (~7 near the car),
-# not in perspective, so the unprojected shot gave 2 long blocks: a plank then a gap per entry instead
-# (the shot's offsets j of a plank row and of a gap row; an entry spans ~6 lines near the car)
-PLANKS = {3: (24, 16)}
+# Missouri: the GB's planks pass the car every ~8.4 GB steps (PyBoy, frame by frame) but its bridge is
+# not drawn in the road's perspective (the near plank spans 8 entries of the unprojected shot), so one
+# plank per 7 entries built from the shot's rows (offsets j, near to far): the near edge's shade (j 22),
+# the grey body (9 11 13), the light far edge (15), the gap with its posts (16 19)
+PLANKS = {3: (22, 9, 11, 13, 15, 16, 19)}
 GRIDDIV = 4  # starting grid gaps / 4: the field in view ahead of the player (who starts last)
 # (the GPU line loop stops at the cut: see apply)
 # Objects' x per GB lateral unit (measured (x-88)/(y-110); a stream x is -48 x that). The GPU draws
@@ -605,16 +606,6 @@ def roadtex(k, src=None, depth=None, pals=None):
         pal = max(pals, key=lambda q: len(ly & set(q)))
         rows.append([pal.index(c) if c in pal else 3 for c in px])
         other.update(c for c in px if c not in pal)
-    if src and k not in CROSS:
-        # a bridge narrower than the road (Oregon): the GB draws it out of the road's perspective (40%
-        # of the road far, 90% near), so unprojected rows gave a bridge whose width changes along
-        # it; its planks are stretched to the upper quartile of the rows' widths (Oregon: 62% of the road) instead, water each side
-        w = rgb16(im.getpixel((0, round(line(j0)))))
-        ext = [(min(i for i, c in enumerate(r) if c != w), max(i for i, c in enumerate(r) if c != w)) for r in rows]
-        if sum(a > 2 and b < 73 for a, b in ext) > p // 2:
-            f = sorted(b - a + 1 for a, b in ext)[3 * p // 4]
-            x0 = (76 - f) // 2
-            rows = [[w] * x0 + [r[a + i * (b - a + 1) // f] for i in range(f)] + [w] * (76 - x0 - f) for r, (a, b) in zip(rows, ext)]
     if src:
         return p, rows, j0, gnd
     if pals is None:
@@ -734,7 +725,7 @@ def apply(mods):
             jc = round((PMAP[2] - 16) / 32)
             brow = lambda t, bp=bp, bj0=bj0, jc=jc: max(t + jc, bj0) % bp
             if k in PLANKS:
-                brows, bgnd = [brows[j % bp] for j in PLANKS[k]], [bgnd[j % bp] for j in PLANKS[k][1:]] * len(PLANKS[k])
+                brows, bgnd = [brows[j % bp] for j in PLANKS[k]], [bgnd[PLANKS[k][-1] % bp]] * len(PLANKS[k])  # the gap's (black chasm)
                 bp = len(brows)
                 brow = lambda t, bp=bp: t % bp
             kept, nums = palmerge(*gpals, (ROADROWS - bp) // tp)

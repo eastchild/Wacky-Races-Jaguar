@@ -14,6 +14,10 @@ from gbground import ramp, LINE, XS, SKIP
 
 OUT = os.path.join(gbrace.BUILD, 'gbsurface')
 DELAY, FRAMES = 120, 9000  # each location has one special surface type (1-4): any non-zero
+# shot at this bridge (data step of its start) instead of the longest one: Oregon's longest (step 4200)
+# sits on a hill, where it looks narrower than the flat road (the planks were stretched to 62% of the
+# road); on the flat an Oregon bridge is the road's full width (PyBoy, every line of its first bridge)
+SHOT = {6: 640}
 
 
 def surface(rom, k):
@@ -31,6 +35,13 @@ def longest(typ):
     return min(best, 100)
 
 
+def depth(k, typ):
+    """GB steps of the shot's bridge shown from the car (SHOT's, else the longest's)."""
+    if k in SHOT:
+        return min(next(i for i in range(SHOT[k], len(typ)) if not typ[i]) - SHOT[k], 100) - 3
+    return longest(typ) - 3
+
+
 def run(k, typ):
     p = PyBoy(gbrace.ROM, window='null', sound_emulated=False)
     p.set_emulation_speed(0)
@@ -40,7 +51,7 @@ def run(k, typ):
     p.register_file.PC = 0x3DB8
     on = lambda a, b: all(typ[q] for q in range(max(a, 0), b))
     out, shot, last = [], None, max(i for i, t in enumerate(typ) if t) + DELAY + 40
-    depth = longest(typ) - 3
+    dp = depth(k, typ)
     for f in range(SKIP + FRAMES):
         if f < SKIP - 100 and f % 40 in (0, 8):
             (p.button_press if f % 40 == 0 else p.button_release)('a')
@@ -59,7 +70,7 @@ def run(k, typ):
         im = p.screen.image.convert('RGB')
         if on(q + 12, q + 24):  # line LINE (~18 steps ahead) over the bridge: its band colour
             out.append((pos, Counter(im.getpixel((x, LINE)) for x in XS).most_common(1)[0][0]))
-        if shot is None and on(q, q + depth):  # the bridge from the car to depth steps ahead
+        if shot is None and q >= SHOT.get(k, 0) and on(q, q + dp):  # the bridge from the car to dp steps ahead
             shot = im
     p.stop(False)
     return out, shot
@@ -75,7 +86,7 @@ def main():
         sm, shot = run(k, typ)
         assert sm and shot, 'course %d: no water sample / screen' % k
         pur, cols = ramp(sm)
-        json.dump({'ramp': cols, 'depth': longest(typ) - 3}, open(os.path.join(OUT, 'water%d.json' % k), 'w'))
+        json.dump({'ramp': cols, 'depth': depth(k, typ)}, open(os.path.join(OUT, 'water%d.json' % k), 'w'))
         shot.save(os.path.join(OUT, 'water%d.png' % k))
         print('gbsurface: course %d water purity %.2f, %d colours, %d samples' % (k, pur, len(set(cols)), len(sm)))
 

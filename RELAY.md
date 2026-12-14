@@ -127,11 +127,9 @@ Done and verified in JagMCP (not on a real console):
   are last first (every surface was misplaced by up to 2 thirds), shore fades of the ground,
   river / lava / ice on the road tile + palettes, Oregon bridge tile fixed. ROM 3ffcb165f1c1,
   arcade_check + champ + pause_quit pass.
-  PENDING USER VALIDATION (next step, the user plays it): the rendering of the rivers
-  (Mississippi's river, Hawaii's lava flows, the water under the Arkansas / Oregon bridges) and
-  of the bridges (Arkansas logs, Missouri planks, Oregon planks at a fixed 62% width, Nevada's
-  level crossings), plus Alaska's ice, against the Game Boy. Until the user confirms, treat
-  these as unvalidated; their remarks go in item 7 "SURFACES PLACED AND FADED AS THE GB".
+  User check 2026-12-14: rivers, crossings, ice, Arkansas OK; Missouri planks and Oregon's
+  bridge width redone and validated by the user (item 7 "SURFACES PLACED AND FADED AS THE GB" >
+  USER CHECK 2026-12-14, committed). All special surfaces are now user-validated.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -696,11 +694,24 @@ Next steps (user's list 2026-11-29, in this order):
        - the shot's bridge depth reached the far bank (lines <= 103): full-width rows of it
          repeated along the bridge -> roadtex(src) ends the tile where the water at x 0 does
          (not CROSS);
-       - the GB draws Oregon's bridge out of the road's perspective (40% of the road far, 90%
-         near), so unprojected rows made a bridge of changing width -> its planks stretched to
-         the rows' upper-quartile width (62%), centred, water each side (Arkansas: full-width
-         logs, untouched).
+       - (WRONG, replaced 2026-12-14 below) Oregon's planks stretched to 62% of the road.
        ROM 3ffcb165f1c1, arcade_check + champ + pause_quit pass.
+       USER CHECK 2026-12-14: rivers, Nevada crossings, Alaska ice, Arkansas bridge OK. Fixed:
+       - Oregon ("la route au niveau du pont n'est pas très large"): gbsurface shot the LONGEST
+         bridge (step 4200), which sits on a hill: narrower than the flat road edges roadtex
+         uses (the 40% / 90% above). PyBoy frame by frame on the first bridge (640-720): the
+         bridge = the road's full width on every line. tools/gbsurface.py SHOT {6: 640} (+ depth()
+         of that bridge, 77; shot only at q >= 0: an empty on() range was vacuously true), the
+         62% stretch removed from roadtex. Other shots unchanged (0 3 7 byte-identical).
+       - Missouri ("reprend plutôt le même rendu que sur GBC"): the earlier "near fixed screen
+         spacing" was wrong: PyBoy frames show the planks pass the car every ~8.4 GB steps (5
+         per 40-step bridge), thick (near one: light top 2 lines, grey body 12, shade 4, then a
+         ~6-line gap with posts). PLANKS {3: (22, 9, 11, 13, 15, 16, 19)} = 7 entries per plank
+         (near -> far: shade, body x3, light edge, 2 gap rows with posts), ground = the gap's
+         black. Limit: the GB bridge is not in the road's perspective, so the near plank is
+         ~2x thinner than the GB's (keeping the GB's world period). Scratch: gbseq.py (PyBoy
+         frames while a location's first bridge is in view).
+       ROM 1936d3be8cb2, arcade_check passes; VJ TIME TRIAL Missouri e 338 / Oregon e 547.
    - SUPER BURNOUT CLEANUP DONE (2026-12-03, user: "nettoyage des elements Super Burnout, garde le
      mode 2 joueurs"). Reachability: gbmenu leaves through the title's $a3a4, which sets $20ae = 0
      and $20ba = $204c (0 race, 3 TIME TRIAL; never 2); the pause quit sets $20ae = 0 too. The boot
