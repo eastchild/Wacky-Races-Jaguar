@@ -38,7 +38,7 @@ DESC, DESC_END = 0x23f9c, 0x24118  # sprite descriptor pointer list (ends with -
 SEQ, SEQ_END = 0x1a308, 0x1a8e8  # animation sequences
 CRASH = [0x1a308, 0x1a3e8, 0x1a498, 0x1a5b8, 0x1a648]  # crash sequence starts (+ end)
 AREA = (0x252d0, 0x482f8)  # old bike and rider frames (their last $240 bytes: src/ram.inc RGHX, RMV)
-SPARE = 32  # descriptor list entries left free (-1) for the GB roadside objects (20_tracks.py)
+SPARE = 128  # descriptor list entries left free (-1) for the GB roadside objects (20_tracks.py)
 CARS = 8  # GB cars 0-7 (= RACERS, 90_racers.py)
 LEVEL = [1, 1, 3, 3, 4, 4]  # Burnout lean poses 1-6 -> GB steering levels kept (1, 3, 4)
 SPIN = ['l4', 'l3', 'c0', 'r3', 'r4', 'r3', 'c0', 'l3']  # crash: the car spins

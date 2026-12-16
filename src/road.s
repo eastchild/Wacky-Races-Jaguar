@@ -22,7 +22,7 @@
 ; the ramp jump (01:538e, kind 9): see surf / ramp. Speeds: GB unit x SPK (Burnout's full ~3370 = the
 ; GB's ~488). Opponents' shots: see eshot (drawn by the missile entry while no missile flies).
 ; Symbols: ROADS ITEMS OBJS BLANK EDGE8 NEXT MENDS MISST FIRECOL MXOFF CAR SURFS JUMPS J1 J2 DLIST
-; XCLUT HCRASH BOLTT PACKS.
+; XCLUT HCRASH BOLTT PACKS DEPTHS TRACK GROUNDRAM.
 	.68000
 	.include	"ram.inc"
 	.org	0
@@ -108,6 +108,8 @@ CRASH	equ	RBASE+$6e		; crash timer
 road:	movem.l	d0-d7/a0-a6,-(sp)
 	tst.w	$c1ab0			; paused (Burnout's flag): the race stands still (opponents, items), drawn as it is
 	bne	.out
+	bsr	shade			; (here, not in mdraw: less VBlank work before the GPU restart; the GPU
+					; reads one frame's shading or the next's, ~2 entries apart: no seam)
 	move.w	BOLTN,BOLTV		; (items sets BOLTN)
 	clr.w	BOLTN
 	bsr	pack
@@ -1492,4 +1494,84 @@ vdesc:	moveq	#0,d1			; the player's car hidden: a bolt on it (GB 01:4555), the g
 .put:	move.w	d0,(a3)
 .nx:	lea	$a4(a2),a2
 	dbra	d2,.v
+	rts
+
+; shade: New York / Michigan (20_tracks.py DEPTHJ): the GB shades their road by screen line, so the row
+; words of the JN entries from the camera (= the player's entry, Burnout's camera) in the track file
+; (TRACK, 4 bytes per entry, lap wraps) = e % P + DEPTHS blob's base for that offset; and the
+; ground (GROUNDRAM, a word per half entry) of the 2 JN half entries from the camera's = the band
+; colour faded for that offset (night / fog: 20_tracks.py FADE). From road (each frame, GPU running:
+; a line may read the previous frame's word). Blob: word P, word entries, word JN, JN words, word NH (GROUNDRAM's
+; length), 2 JN rows of 64 words (by half entry & 63, roadcol's band period).
+shade:	movem.l	d0-d5/a0-a3,-(sp)
+	bsr	sidx
+	lsl.w	#2,d0
+	lea	DEPTHS,a0
+	move.l	(a0,d0.w),d0
+	beq	.none
+	movea.l	d0,a0
+	movea.l	d0,a2
+	move.w	(a0)+,d2		; P
+	moveq	#0,d3
+	move.w	(a0)+,d3		; entries
+	move.w	(a0)+,d5		; JN
+	subq.w	#1,d5
+	move.l	DIST,d4
+	asr.l	#5,d4			; the camera's entry
+	bpl.s	.lo
+	add.l	d3,d4
+.lo:	cmp.l	d3,d4
+	bcs.s	.in
+	sub.l	d3,d4
+	bra.s	.lo
+.in:	move.l	d4,d1
+	divu	d2,d1
+	swap	d1			; e % P
+	lea	TRACK,a1
+	move.l	d4,d0
+	lsl.l	#2,d0
+	adda.l	d0,a1
+.row:	move.w	(a0)+,d0
+	add.w	d1,d0
+	move.w	d0,(a1)
+	addq.l	#4,a1
+	cmp.w	d3,d4
+	bcs.s	.one
+	move.w	d0,(a3)			; past the lap's end: entry n + i = Burnout's look-ahead copy of entry i
+	addq.l	#4,a3			; (the GPU reads it before the line), both written
+.one:	addq.w	#1,d1
+	cmp.w	d2,d1
+	bne.s	.mod
+	moveq	#0,d1
+.mod:	addq.w	#1,d4
+	cmp.w	d3,d4
+	bne.s	.nx
+	moveq	#0,d1			; the lap wraps: row 0 for entry n (= entry 0)
+	lea	TRACK,a3
+.nx:	dbra	d5,.row
+	move.w	4(a2),d5		; JN
+	add.w	d5,d5
+	subq.w	#1,d5			; 2 JN half entries
+	moveq	#0,d3
+	move.w	(a0)+,d3		; NH
+	move.l	DIST,d4
+	asr.l	#4,d4			; the camera's half entry (< 0 on the grid: GROUNDRAM's end, the GPU's
+	lea	GROUNDRAM,a1		; word (distance >> 4) & $ffff)
+	move.l	d4,d0
+	add.l	d0,d0
+	bpl.s	.pos
+	add.l	#$20000,d0
+.pos:	adda.l	d0,a1
+.gnd:	cmp.l	d3,d4
+	bge.s	.none
+	move.w	d4,d0
+	and.w	#63,d0
+	add.w	d0,d0
+	move.w	(a0,d0.w),(a1)+
+	lea	128(a0),a0
+	addq.l	#1,d4
+	bne.s	.nz
+	lea	GROUNDRAM,a1		; half entry 0: from the grid's words to the start
+.nz:	dbra	d5,.gnd
+.none:	movem.l	(sp)+,d0-d5/a0-a3
 	rts

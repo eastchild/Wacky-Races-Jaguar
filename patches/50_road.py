@@ -43,6 +43,9 @@ def apply(mods):
     # (speed < $140), jump, the GB racer id 2's long glide
     prof = lambda a: gb[a:gb.index(0x80, a) + 1]
     jumps = cart(prof(0x6534) + prof(0x6546) + prof(0x6598))
+    # New York / Michigan road shading by distance (20_tracks.py DEPTHJ, road.s shade): per course 0 or a blob
+    depths = [cart(struct.pack('>3H', d[0], d[1], len(d[2])) + struct.pack('>%dH' % len(d[2]), *d[2])
+                   + struct.pack('>H%dH' % len(d[4]), d[3], *d[4])) if d else 0 for d in r['depth']]
     j1, j2 = len(prof(0x6534)), len(prof(0x6534)) + len(prof(0x6546))
     # the racers' sprite descriptors (GPU 1P movei at $f03408, 10_cars' relocated list: racer k = entry k)
     o = 0x12100 + 0xf03408 - 0xf03000 + 2
@@ -69,7 +72,8 @@ def apply(mods):
                     BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt, MENDS=cart(struct.pack('>%dI' % len(tabs), *r['mend'])),
                     MISST=cart(bytes(t for ts in r['miss'] for t in ts)), FIRECOL=FIRECOL, MXOFF=cart(struct.pack('>%dh' % len(r['mxoff']), *r['mxoff'])), CAR=r['car'],
                     SURFS=cart(struct.pack('>%dI' % len(surfs), *surfs)), JUMPS=jumps, J1=j1, J2=j2, DLIST=hi << 16 | lo, XCLUT=XCLUT,
-                    HCRASH=HCRASH, BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs))))
+                    HCRASH=HCRASH, BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs)),
+                    DEPTHS=cart(struct.pack('>%dI' % len(depths), *depths)), TRACK=r['track'], GROUNDRAM=r['groundram']))
     put(m, 0xc26a, struct.pack('>I', code))
     # road.s mdraw (code + 4) moves the missile entry while the GPU is idle: the VBlank ISR starts the
     # GPU ($8b3c) then runs road ($c268) while the GPU walks the objects file (the flag waited for at

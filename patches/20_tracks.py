@@ -33,7 +33,7 @@ sound zones $e5e6, opponents' speeds $c0b0 (3 difficulties x 16 bytes, stride $8
 9-entry copies in the cart; the title module's track choice $2052 wraps at 9 and track 8's records
 live at $2100 (src/track9.s). The track select / results modules ($9dd9b0 / $9e11cc) are never
 loaded since the GB menus (boot loop: $20ae = 0, $20ba = $204c 0 or 3): left unpatched."""
-import json, math, os, struct
+import itertools, json, math, os, struct
 from collections import Counter
 from PIL import Image
 import sbunpack, gbobjects, drisc
@@ -105,6 +105,8 @@ MISS = [(0x1b, 0x6dee, -1), (0x1b, 0x6ea1, -1), (0x1b, 0x70d5, -1), (0x1b, 0x713
 
 
 def opal(pal):
+    if pal >= 0x100:  # FADE courses: table 2E:7337
+        return gbobjects.palette(pal & 0xff, 0x7337)
     return [(0, 0, 0), (248, 128, 0), (88, 96, 144), (0, 0, 0)] if pal < 0 else gbobjects.palette(pal)
 
 
@@ -163,6 +165,56 @@ CROSS = (3, 7)  # ground under the surface from the GB screen (roadtex's ground 
 # plank per 7 entries built from the shot's rows (offsets j, near to far): the near edge's shade (j 22),
 # the grey body (9 11 13), the light far edge (15), the gap with its posts (16 19)
 PLANKS = {3: (22, 9, 11, 13, 15, 16, 19)}
+# New York / Michigan (tools/gbroadpal.py 'lines'): the GB shades their road by SCREEN LINE (a depth
+# gradient: Michigan light far / dark near, New York black far / grey near), not by the course: the
+# tile is indexed against each line's palette and road.s shade rewrites every frame the row words of
+# the DEPTHJ entries from the camera: row = e % P + P x (palette of the GB line drawing offset j)
+DEPTHJ = 112
+# GB FF97 courses (New York's night, Michigan's fog; 2E:6F84, 0:110b, 0:32d0): the scene fades with
+# depth to this colour. Objects: palette number = the stream's (a multiple of 16) + a level 0-15 by
+# distance (15 = near, PyBoy) in table 2E:7337 (they were drawn from 2E:71E1: black); here at 15
+# (shortcut: objects keep their near colours at every distance, no CLUT room for levels). Ground:
+# road.s shade fades it per half entry offset as the road (fade(): from the road's line palettes)
+FADE = {4: (0, 0, 0), 5: (248, 248, 248)}
+
+
+def fade(k, lpal):
+    """FADE course k: per GB line, the share of the full colour left (its road palette's distance to the
+    FADE colour against the nearest line's)."""
+    t = FADE[k]
+    d = lambda pal: sum(abs(c - tc) for col in pal for c, tc in zip(col, t))
+    return {y: min(1.0, d(q) / d(lpal[143])) for y, q in lpal.items()}
+
+
+# Objects' fade by distance on FADE courses (GB: level 0-15 of table 2E:7337 by distance): 2 bpp
+# bitmaps of GB colour indexes 1-3, one 3-colour CLUT slot (offset o, a multiple of 4: entries
+# o+1..o+3; 2 bpp INDEX = o / 2, as racer 7's; in 4 bpp the OP ignores INDEX's low bits) per
+# (palette, level); the GPU picks a type's variant by its OP scale (gpufade below). Slots:
+# the object blocks, then entries 5-7 / 9-11 of the racers' blocks (2 bpp cars: entries 1-3;
+# racer 7 = block 0's 5-7; 13-14 Burnout's flash)
+FSLOTS = [16 * b + 4 * i for b in BLOCKS for i in range(4)] + [16 * b + o for b in range(1, 7) for o in (4, 8)] + [8]
+
+
+FB = 65  # OP scale buckets (scale >> 2; the scale is 4-259)
+
+
+def olevels(m0):
+    """GB level (0-15) per OP scale bucket. GB: level = the frame index = 1 + 2 * d / 7.5 (max 15), d =
+    0 (spawn, horizon) .. $78 (at the car) GB steps (PyBoy: C6xx frames x C801 palettes); here per
+    step of the perspective table (line scale r19 -> the objects' OP scale, distance from the car)."""
+    t = struct.unpack('>%dH' % (3 * PERSPN), m0[PERSPTAB - 0x8000:PERSPTAB - 0x8000 + 6 * PERSPN])
+    new, car = PMAP[0], PMAP[2]
+    got = {}
+    for i in range(PERSPN):
+        r23 = min(255, max(0, (t[3 * i + 2] * SC >> 15) - 4)) + 4
+        d = 120 - (new[i] - car) / (32 * STEP)
+        got.setdefault(r23 >> 2, []).append(min(15.0, max(0.0, 1 + 2 * d / 7.5)))
+    lv, out = 0, []
+    for b in range(FB):
+        if b in got:
+            lv = round(sum(got[b]) / len(got[b]))
+        out.append(15 if b > max(got) else lv)
+    return out
 GRIDDIV = 4  # starting grid gaps / 4: the field in view ahead of the player (who starts last)
 # (the GPU line loop stops at the cut: see apply)
 # Objects' x per GB lateral unit (measured (x-88)/(y-110); a stream x is -48 x that). The GPU draws
@@ -357,14 +409,35 @@ def roadside(k, n, name):
             if kd == 6:  # the FINISH banner sits on the course's end = Burnout's line: its last entry
                 e = min(e, n - 1)
             if e < n:
-                objs.append((e, image(img) + (pal,), round(-x * LAT / 48), kd, x))
+                objs.append((e, image(img) + (0x10f | pal if k in FADE else pal,), round(-x * LAT / 48), kd, x))
     return objs, sorted({o[1] for o in objs} | set(MISS))
 
 
-def gfx(combos, ntypes):
+def nlev(combos):
+    """Levels kept per faded palette, as many as FSLOTS hold (+ the fade colour + the projectiles')."""
+    nf = len({c[2] for c in combos if c[2] >= 0x100})
+    return min(15, (len(FSLOTS) - 2) // nf) if nf else 0
+
+
+def fadelv(nl, fl):
+    """The nl levels (15 last) closest to olevels' over its buckets (level 0 = the fade colour's slot)."""
+    err = lambda ls: sum(min(abs(l - x) for x in (0,) + ls) for l in fl)
+    return list(min(itertools.combinations(range(1, 15), nl - 1), key=lambda c: err(c + (15,)))) + [15]
+
+
+def ntype(combos):
+    return len(combos) + (nlev(combos) + 1) * sum(c[2] >= 0x100 for c in combos)
+
+
+def gfx(combos, ntypes, fl=None, fcol=None):
     """GFX file: ntypes descriptors (40 bytes; past the combos: copies, each with its own template),
     ntypes OP templates (32 bytes, built at race start by $89ee), 4 bpp bitmaps (GB size, anchor at
-    the bottom centre); -> (file, palette colours per block)."""
+    the bottom centre); -> (file, [(CLUT entry, colour)], widths). FADE courses (fl = olevels, fcol =
+    FADE[k]): after the combos, each faded combo's variants (fade colour, then fadelv's levels, 15
+    too: a record's descriptor must keep +28 = 0, Burnout's OP builder takes +28 != 0 as pre-scaled
+    frames), and per faded combo an FB-long table (descriptor per OP scale >> 2: gpufade) at its +28."""
+    if fl:
+        return gfxfade(combos, ntypes, fl, fcol)
     blocks = [[] for _ in BLOCKS]
     where = {}
     # up to 5 GB palettes (3 colours) per block; the projectiles' (pal < 0) last: with no room left,
@@ -400,7 +473,64 @@ def gfx(combos, ntypes):
         out += struct.pack('>HHIHHHHIIHHIII', 0, 0, bm, 0, 2, wp, 0, 0x8000 | blk * 8 << 6, GFX + 40 * ntypes + 32 * i,
                            h, SC, 0, 0, 0)
     out += bytes(32 * ntypes) + bms
-    return out, blocks, [d[1] * 16 for d in desc]
+    return out, [(16 * blk + 1 + j, c) for blk, cols in zip(BLOCKS, blocks) for j, c in enumerate(cols)], [d[1] * 16 for d in desc]
+
+
+def gfxfade(combos, ntypes, fl, fcol):
+    lv = fadelv(nlev(combos), fl)
+    tri = lambda pal: tuple(opal(pal)[1:])
+    slots = {}  # colours (3) -> CLUT offset
+    use = lambda t: slots.setdefault(t, FSLOTS[len(slots)]) if t not in slots else slots[t]
+    for pal in sorted({c[2] for c in combos if c[2] < 0x100}):  # the projectiles: 4 bpp, a block's start
+        assert use(tri(pal)) % 16 == 0
+    use((tuple(fcol),) * 3)
+    for pal in sorted({c[2] for c in combos if c[2] >= 0x100}):
+        for l in lv:
+            use(tri(0x100 | (pal & 0xf0) + l))
+    assert len(slots) <= len(FSLOTS), (len(slots), len(FSLOTS))
+    flags = lambda o: 0x8000 | (o // 2) << 6
+    base, var, bms = [], [], b''  # (bitmap offset, phrases, flags, height, table index or None, width, depth)
+    for b, p, pal in combos:
+        n, t, offs = gbobjects.frame(b, p)
+        x0, x1 = min(o[1] for o in offs), max(o[1] for o in offs) + 8
+        pw = 16 if pal < 0x100 else 32  # phrase: 16 px in 4 bpp (the projectiles, as on the other courses), 32 in 2 bpp
+        w = -(-2 * max(-x0, x1) // pw) * pw
+        im = gbobjects.image(b, p, [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0)])  # colour indexes
+        c = Image.new('RGBA', (w, im.height))
+        c.paste(im, (w // 2 + x0, 0))
+        px = [q[0] if q[3] else 0 for q in c.getdata()]
+        at = len(bms)
+        if pal < 0x100:
+            bms += bytes(px[i] << 4 | px[i + 1] for i in range(0, len(px), 2))
+            base.append((at, w // 16, flags(slots[tri(pal)]), im.height, None, w, 2))
+            continue
+        bms += bytes(px[i] << 6 | px[i + 1] << 4 | px[i + 2] << 2 | px[i + 3] for i in range(0, len(px), 4))
+        ts = [(tuple(fcol),) * 3] + [tri(0x100 | (pal & 0xf0) + l) for l in lv]
+        base.append((at, w // 32, flags(slots[tri(pal)]), im.height, len(var) // len(ts), w, 1))
+        var += [(at, w // 32, flags(slots[t]), im.height, None, w, 1) for t in ts]
+    desc = base + var
+    assert len(desc) < ntypes, (len(desc), ntypes)
+    at = GFX + 72 * ntypes
+    tabs = at + len(bms) + 8 + 3 & ~3  # after the bitmaps and the blank's 8 bytes
+    levels = [0] + lv  # variant index per level kept: 0 = the fade colour, then lv's
+    out = b''
+    for i in range(ntypes):
+        if i == ntypes - 1 or i >= len(desc):
+            bm, wp, fla, h, ti, _, dp = len(bms), 1, 0x8000, 1, None, 16, 2
+        else:
+            bm, wp, fla, h, ti, _, dp = desc[i]  # OP depth: 1 = 2 bpp, 2 = 4 bpp
+        out += struct.pack('>HHIHHHHIIHHIII', 0, 0, at + bm, 0, dp, wp, 0, fla, GFX + 40 * ntypes + 32 * i,
+                           h, SC, 0 if ti is None else tabs + 4 * FB * ti, 0, 0)
+    out += bytes(32 * ntypes) + bms + bytes(8)
+    out += bytes(-len(out) % 4)
+    assert GFX + len(out) == tabs
+    nb = len(levels)
+    for i, d in enumerate(base):
+        if d[4] is None:
+            continue
+        near = [min(range(nb), key=lambda j: abs(levels[j] - l)) for l in fl]  # nearest level kept
+        out += struct.pack('>%dI' % FB, *(GFX + 40 * (len(base) + d[4] * nb + j) for j in near))
+    return out, [(o + 1 + j, c) for t, o in slots.items() for j, c in enumerate(t)], [d[5] for d in base]
 
 
 def horizon(k):
@@ -549,21 +679,10 @@ def ground(k, surf=False):
     return [rgb16(ramp[i * len(ramp) // 256]) for i in range(256)]
 
 
-def roadtex(k, src=None, depth=None, pals=None):
-    """GB course k's road unprojected into P Burnout rows (76 road px each, RGB words): row r =
-    world entry e with e % P == r. Burnout draws entry offset j (from the camera) at the horizontal
-    scale hs = BK / (32 j + 16 + BD0) (measured; the bottom line has hs BHS); the GB line with the
-    same relative road width (GB width = a (y - yg), fitted; GB line 143 = Burnout bottom line) is
-    sampled between its road edges (j at the line the GB perspective gives it: persp(), PMAP). The
-    tile spans GB lines TEX_NEAR (nearest line showing both
-    edges) up to TEX_FAR, then repeats. -> (P, rows). With src (tools/gbsurface.py's screen: the car
-    at a bridge's start, depth GB steps of it ahead): its pixels between the road's edges, the tile
-    limited to the lines up to depth (the bridge's planks) -> (P, rows, j0, gnd): row r shows entry
-    offset j (from the camera) with j % P == r for j0 <= j < j0 + P, gnd = per row the screen's
-    colour at x 0 (the ground beside the road: Nevada's rails). With pals (the GB road palettes,
-    tools/gbroadpal.py: 3 colours, darkest first): rows of colour INDEXES in the palette that best
-    matches the sampled GB line (its colours), 3 = any other colour (New York's white dashes) ->
-    (P, rows, that colour) for roadcol to recolour per palette."""
+def gbline(k):
+    """GB location k's flat race screen (build/gbscene/screenK.png) -> (image, its road edges per line
+    TEX_FAR - 2..TEX_NEAR, line(j): the GB screen line drawing Burnout entry offset j from the camera; see
+    roadtex)."""
     im = Image.open(os.path.join(ROOT, 'build', 'gbscene', 'screen%d.png' % k)).convert('RGB')
     edges = {}
     for y in range(TEX_FAR - 2, TEX_NEAR + 1):
@@ -583,6 +702,26 @@ def roadtex(k, src=None, depth=None, pals=None):
                 return old[i - 1] + (old[i] - old[i - 1]) * (dn - new[i - 1]) / (new[i] - new[i - 1])
         return old[-1]
     line = lambda j: yg + (143 - yg) * BK / (dold(32 * j + 16) + BD0) / BHS
+    return im, edges, line
+
+
+def roadtex(k, src=None, depth=None, pals=None):
+    """GB course k's road unprojected into P Burnout rows (76 road px each, RGB words): row r =
+    world entry e with e % P == r. Burnout draws entry offset j (from the camera) at the horizontal
+    scale hs = BK / (32 j + 16 + BD0) (measured; the bottom line has hs BHS); the GB line with the
+    same relative road width (GB width = a (y - yg), fitted; GB line 143 = Burnout bottom line) is
+    sampled between its road edges (j at the line the GB perspective gives it: persp(), PMAP). The
+    tile spans GB lines TEX_NEAR (nearest line showing both
+    edges) up to TEX_FAR, then repeats. -> (P, rows). With src (tools/gbsurface.py's screen: the car
+    at a bridge's start, depth GB steps of it ahead): its pixels between the road's edges, the tile
+    limited to the lines up to depth (the bridge's planks) -> (P, rows, j0, gnd): row r shows entry
+    offset j (from the camera) with j % P == r for j0 <= j < j0 + P, gnd = per row the screen's
+    colour at x 0 (the ground beside the road: Nevada's rails). With pals (the GB road palettes,
+    tools/gbroadpal.py: 3 colours, darkest first): rows of colour INDEXES in the palette that best
+    matches the sampled GB line (its colours), 3 = any other colour -> (P, rows, that colour) for
+    roadcol to recolour per palette; pals = {GB line: palette} (New York / Michigan, see DEPTHJ): each
+    line's own palette, a pixel = its nearest colour there."""
+    im, edges, line = gbline(k)
     j0 = next(j for j in range(1000) if line(j) <= TEX_NEAR + 0.5)
     j1 = next(j for j in range(j0, 1000) if line(j) < TEX_FAR + 0.5)
     if src:  # rows up to depth GB steps past the car (distance 32 j + 16 from the camera)
@@ -601,6 +740,10 @@ def roadtex(k, src=None, depth=None, pals=None):
         px = [im.getpixel((xl + (x * (xr - xl + 1)) // 76, y)) for x in range(76)]
         if pals is None:
             rows.append([rgb16(c) for c in px])
+            continue
+        if isinstance(pals, dict):
+            pal = pals[min(max(y, min(pals)), 143)]
+            rows.append([min(range(3), key=lambda i: sum((a - b) ** 2 for a, b in zip(c, pal[i]))) for c in px])
             continue
         ly = {im.getpixel((x, y)) for x in range(xl, xr + 1)}
         pal = max(pals, key=lambda q: len(ly & set(q)))
@@ -649,7 +792,7 @@ def apply(mods):
     runs = [(st, slot, b, k) for st in range(len(SETS)) for slot, (b, k) in enumerate(zip(ASSETS, COURSES))]
     lens = [int(len(course(k, desc, SETS[st])) * STEP) for st, slot, b, k in runs]
     side = [roadside(k, n, SETS[st]) for (st, slot, b, k), n in zip(runs, lens)]
-    ntypes = max(len(c) for _, c in side) + 1  # + the blank type (gfx)
+    ntypes = max(ntype(c) for _, c in side) + 1  # + the blank type (gfx)
     lst = L(m, 0x8568)  # descriptor list (relocated by 10_cars, spare -1 entries at the end)
     t0 = next(i for i in range(256) if L(m, lst + 4 * i) == 0xffffffff)
     assert all(L(m, lst + 4 * i) == 0xffffffff for i in range(t0, t0 + ntypes + 1)), 'no room in the descriptor list'
@@ -659,7 +802,14 @@ def apply(mods):
     for a in LOADS:
         assert m[a - 0x8000:a - 0x7ffa] == bytes.fromhex('22d822fc000a'), hex(a)  # move.l (a0)+,(a1)+ / move.l #$a....,(a1)+
         put(m, a, bytes.fromhex('58884e714e714e71'))  # addq.l #4,a0 / nop x3
-    gfxs = [gfx(c, ntypes) for _, c in side]
+    ol = olevels(m0)
+    gfxs = [gfx(c, ntypes, *((ol, FADE[k]) if k in FADE else ())) for (st, slot, b, k), (_, c) in zip(runs, side)]
+    # gpufade: Burnout's pre-scaled frames path (descriptor +28 != 0, scale < 32: $f03aaa) -> +28 =
+    # a table of FB descriptors by OP scale r23 >> 2, stored as the sprite record's descriptor
+    a = 0x12100 + 0xf039d8 - 0xf03000
+    assert m[a - 0x8000:a - 0x7ffe] == gpu('moveq', 16, 21) and m[a - 0x7ff4:a - 0x7ff0] == bytes.fromhex('3aaa00f0'), m[a - 0x8000:a - 0x7fee].hex()
+    put(m, a, gpu('move', 23, 21) + gpu('shrq', 2, 21) + gpu('add', 21, 21) + gpu('add', 21, 21) + gpu('add', 21, 22)
+        + gpu('load', 22, 22) + gpu('store', 31, 22) + gpu('nop', 0, 0) * 2)
     # the GPU draws an object's LEFT edge at its x (GPU $f03a18-$f03a38: $b4 + road + x * scale = XPOS);
     # our bitmaps are centred on the GB anchor: x - width / 2 in objects units (both ~ distance:
     # screen px per bitmap px = r19 * SC / 2^20, per x unit r19 / 2^16) = x - width * SC / 32
@@ -702,6 +852,7 @@ def apply(mods):
     zgr = []  # per course: ground table length and bridges (src/roadcol.s)
     surf = []  # per course: the location's special surface type (GB 01:641c) and its entries (road.s rules)
     roads, ends, miss = [], [], []  # per course: on-road objects, missile entry offset and types for 50_road.py
+    depth = []  # per course: 0 or (tile rows P, entries, row base per offset j: road.s shade)
     hors = {}  # per slot: the horizon's cart blob and colours (shared by the sets)
     roads0 = {}  # per slot: road texture, GB road palettes kept, palette number per entry and set
     for run, (st, slot, b, k) in enumerate(runs):
@@ -716,8 +867,22 @@ def apply(mods):
         # GB road texture: colour indexes, rows 0..tp-1 by world entry (no Burnout start chequer),
         # one copy per GB road palette (roadcol recolours them at race start), then the planks
         if slot not in roads0:
-            gpals = roadpal(k, [lens[runs.index((s2, slot, b, k))] for s2 in range(len(SETS))])
-            tp, trows, other = roadtex(k, pals=gpals[0])
+            klens = [lens[runs.index((s2, slot, b, k))] for s2 in range(len(SETS))]
+            lp = json.load(open(os.path.join(ROOT, 'build', 'gbroadpal', 'pal%d.json' % k))).get('lines')
+            if lp:
+                lpal = {int(y): tuple(map(tuple, c)) for y, c in lp.items()}
+                br = lambda pal: sum(map(sum, pal)) / 9
+                for y in sorted(lpal)[1:-1]:  # a line brighter / darker than both neighbours (New York's 109:
+                    d0, d1 = br(lpal[y]) - br(lpal[y - 1]), br(lpal[y]) - br(lpal[y + 1])  # the dashes outvoted the
+                    if d0 * d1 > 0 and min(abs(d0), abs(d1)) > 5:  # road: a light line across it) -> the one above
+                        lpal[y] = lpal[y - 1]
+                line = gbline(k)[2]
+                dj = [lpal[min(143, max(min(lpal), round(line(j))))] for j in range(DEPTHJ)]
+                pl = sorted(set(lpal.values()))
+                gpals = pl, [[pl.index(c) for c in dj]]
+            else:
+                gpals = roadpal(k, klens)
+            tp, trows, other = roadtex(k, pals=lpal if lp else gpals[0])
             bp, brows, bj0, bgnd = roadtex(k, os.path.join(ROOT, 'build', 'gbsurface', 'water%d.png' % k),
                                 json.load(open(os.path.join(ROOT, 'build', 'gbsurface', 'water%d.json' % k)))['depth']) if k in BRIDGED else (0, [], 0, [])
             # bridge entry t (from its start) = the shot's offset t + the car's from the camera (the
@@ -729,8 +894,17 @@ def apply(mods):
                 bp = len(brows)
                 brow = lambda t, bp=bp: t % bp
             kept, nums = palmerge(*gpals, (ROADROWS - bp) // tp)
-            roads0[slot] = tp, trows, other, bp, brows, kept, nums, brow, bgnd
-        tp, trows, other, bp, brows, kept, nums, brow, bgnd = roads0[slot]
+            dtab = None
+            if lp:  # rows out of road.s's reach (behind the camera) take the farthest palette
+                dtab, nums = [i * tp for i in nums[0]], [[nums[0][-1]] * kl for kl in klens]
+                # the ground's band colours faded per half entry offset jh (distance 16 jh + 8)
+                fd, ramp = fade(k, lpal), json.load(open(os.path.join(ROOT, 'build', 'gbground', 'ramp%d.json' % k)))['ramp']
+                fy = lambda jh: fd[min(143, max(min(fd), round(line(jh / 2 - 0.25))))]
+                dgnd = [rgb16(tuple(round(t + (c - t) * fy(jh)) for c, t in zip(ramp[4 * q * len(ramp) // 256], FADE[k])))
+                        for jh in range(2 * DEPTHJ) for q in range(64)]
+            roads0[slot] = tp, trows, other, bp, brows, kept, nums, brow, bgnd, dtab, dgnd if lp else None
+        tp, trows, other, bp, brows, kept, nums, brow, bgnd, dtab, dgnd = roads0[slot]
+        depth.append([tp, n, dtab, 2 * (n + 256), dgnd] if dtab else 0)
         brs = bridges(k, SETS[st], n)
         rows = [struct.pack('>H', nums[st][i] * tp + i % tp) for i in range(n)]
         for e0, e1 in brs if k in BRIDGED else ():  # bridges: the planks' rows after the road's
@@ -769,9 +943,8 @@ def apply(mods):
         g, blocks, _ = gfxs[run]
         new[24] = sbunpack.pack(g)
         pal = bytearray(ORIG_ROM[ptr(0x52) - 0x800000:ptr(0x52) - 0x800000 + 768])
-        for blk, cols in zip(BLOCKS, blocks):
-            for j, c in enumerate(cols):
-                pal[3 * (16 * blk + 1 + j):3 * (16 * blk + 2 + j)] = bytes(c)
+        for i, c in blocks:
+            pal[3 * i:3 * i + 3] = bytes(c)
         if slot not in hors:
             hor, hcols, top = horizon(k)
             rowc = [rgb16(hcols[HORCOLS.index(Counter(hor[1280 * y:1280 * y + 640]).most_common(1)[0][0])]) for y in range(H)]
@@ -789,12 +962,15 @@ def apply(mods):
         gk = ground(k)
         n60 = len(sbunpack.unpack(ORIG_ROM, ptr(60))[0]) // 2
         bg = [rowc[max(0, H - SKYL + SKYG + e)] for e in range(SKYL - SKYG)] + [max(set(gk), key=gk.count)] * (n60 - SKYL + SKYG)
+        if k in FADE:  # night / fog: the GB panorama's bottom and the far ground are FADE[k]
+            bg = [rgb16(FADE[k])] * n60
         new[60] = sbunpack.pack(struct.pack('>%dH' % n60, *bg))
         if st == 0:
             # under a level crossing: the shot's ground by half entry from its start (roadcol: W relative)
             wg = [bgnd[brow(w // 8)] for w in range(256)] if k in CROSS else ground(k, True)
             assert all(len(r) == 76 and max(r) < 4 for r in trows)  # roadcol's pair LUT
-            colours.append(cart(struct.pack('>256H', *ground(k)) + struct.pack('>256H', *wg) + struct.pack('>H', len(kept))
+            # FADE: the ground past road.s shade's window (and before its first run) = FADE[k]
+            colours.append(cart(struct.pack('>256H', *([rgb16(FADE[k])] * 256 if k in FADE else ground(k))) + struct.pack('>256H', *wg) + struct.pack('>H', len(kept))
                                 + b''.join(struct.pack('>4H', *(rgb16(c) for c in pal), other) for pal in kept)
                                 + struct.pack('>H', tp) + b''.join(bytes((r[j] * 4 + r[j + 1]) * 4 for j in range(0, 76, 2)) for r in trows)
                                 + struct.pack('>H', bp) + b''.join(struct.pack('>76H', *r) for r in brows)))
@@ -808,7 +984,7 @@ def apply(mods):
               'road texture %d rows' % (SETS[st], slot, k, n, b, no, len(objs), len(combos), len(g), tp))
     mw = [{gfxs[r][2][side[r][1].index(c)] for r in range(len(runs))} for c in MISS]
     assert all(len(w) == 1 for w in mw), mw
-    json.dump({'objs': objs_at, 'blank': t0 + ntypes - 1, 'edge': EDGE, 'roads': roads, 'mend': ends, 'miss': miss, 'surf': surf,
+    json.dump({'objs': objs_at, 'blank': t0 + ntypes - 1, 'edge': EDGE, 'roads': roads, 'mend': ends, 'miss': miss, 'surf': surf, 'depth': depth, 'track': TRKNEW, 'groundram': GROUNDRAM,
                'mxoff': [left(w.pop()) for w in mw], 'car': PMAP[2]},
               open(os.path.join(ROOT, 'build', 'road.json'), 'w'))
     # race module per-track tables -> 9-entry copies in the cart

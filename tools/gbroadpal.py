@@ -8,6 +8,11 @@ car's step: segment * 120 + C1D6). Tables by majority (P glitches by +-120 when 
 moves before the step: harmless for the 40-step ramp, outvoted elsewhere):
   seg: "prev b3,b3,step" -> palette (previous and current segment's byte 3, step in the segment)
   ramp: q % 40 -> palette (the fallback)
+  lines (LINES locations only): "y" -> palette of screen line y (LY0-143): New York and Michigan
+    shade their road by screen line (a depth gradient: Michigan light far / dark near, New York black
+    far / grey near) and barely by the course, so line 138's palettes fit no other line; measured in
+    the first LFRAMES frames: the commonest exact set of 3 colours between the line's road edges (the
+    flat road's, build/gbscene/screenK.png; hills and bends shift the road: outvoted)
   ground: "prev b3,b3,step" -> [r, g, b] the ground beside the road (line GLINE, columns GXS; data
     step P - GDELAY: that line is ~2 steps farther than LINE). The GB fades the ground as the road
     from the grass to the river / lava / ice over the surface segments (patches/20_tracks.py shore()).
@@ -21,6 +26,19 @@ from gbground import SKIP
 OUT = os.path.join(gbrace.BUILD, 'gbroadpal')
 DELAY, LINE, XS, FRAMES = 118, 138, range(50, 110), 16000
 GDELAY, GLINE, GXS = 116, 134, (0, 1, 2, 157, 158, 159)  # the last lines the road leaves x 0 free
+LINES, LY0, LFRAMES = (4, 5), 96, 3000
+
+
+def columns(k):
+    """Per screen line LY0-143: the columns sampled for its palette (see lines): inside the road."""
+    from PIL import Image
+    im = Image.open(os.path.join(gbrace.BUILD, 'gbscene', 'screen%d.png' % k)).convert('RGB')
+    out = {}
+    for y in range(LY0, 144):
+        xs = [x for x in range(160) if im.getpixel((x, y)) != im.getpixel((0, y))]
+        a, b = (min(xs), max(xs)) if xs and min(xs) > 0 else (0, 159)
+        out[y] = range(a + 1, b)
+    return out
 
 
 def run(k):
@@ -33,6 +51,7 @@ def run(k):
     m[0xC1A0] = 6 + 3 * gbtracks.ARCADE.index(k)
     p.register_file.PC = 0x3DB8
     seg, ramp, pals, gnd = defaultdict(Counter), defaultdict(Counter), [], defaultdict(Counter)
+    cols, lc = columns(k) if k in LINES else {}, defaultdict(Counter)
     last, still = -1, 0
     for f in range(SKIP + FRAMES):
         if f < SKIP - 100 and f % 40 in (0, 8):
@@ -52,6 +71,11 @@ def run(k):
         if still > 300:  # the course is over (FINISH: the car stops)
             break
         im = p.screen.image.convert('RGB')
+        if cols and f < SKIP + LFRAMES and P - DELAY >= 120:
+            for y, xs in cols.items():
+                c = tuple(sorted({im.getpixel((x, y)) for x in xs}, key=sum))
+                if len(c) == 3:
+                    lc[y][c] += 1
         cs = sorted({im.getpixel((x, LINE)) for x in XS}, key=sum)
         g, ng = Counter(im.getpixel((x, GLINE)) for x in GXS).most_common(1)[0]
         qg = P - GDELAY
@@ -72,7 +96,8 @@ def run(k):
     return {'palettes': [list(map(list, c)) for c in pals],
             'seg': {kk: v.most_common(1)[0][0] for kk, v in seg.items()},
             'ramp': [ramp[i].most_common(1)[0][0] if ramp[i] else 0 for i in range(40)],
-            'ground': {kk: list(v.most_common(1)[0][0]) for kk, v in gnd.items()}}
+            'ground': {kk: list(v.most_common(1)[0][0]) for kk, v in gnd.items()},
+            'lines': {str(y): list(map(list, v.most_common(1)[0][0])) for y, v in lc.items()}}
 
 
 def main():

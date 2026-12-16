@@ -130,6 +130,11 @@ Done and verified in JagMCP (not on a real console):
   User check 2026-12-14: rivers, crossings, ice, Arkansas OK; Missouri planks and Oregon's
   bridge width redone and validated by the user (item 7 "SURFACES PLACED AND FADED AS THE GB" >
   USER CHECK 2026-12-14, committed). All special surfaces are now user-validated.
+  Then (2026-12-14, not committed) item 7 "NEW YORK / MICHIGAN ROAD SHADING": their road
+  palettes by screen line, then (user: objects black, no Michigan fog, wrong New York night)
+  objects' colours + the ground faded by distance (road.s shade), then (2026-12-16) objects faded
+  by distance (GPU descriptor per scale, 2 bpp CLUT slots) + crest fill, then (2026-12-16 round 4)
+  look-ahead rows + New York light line. Validated by the user, committed.
   Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
@@ -712,6 +717,81 @@ Next steps (user's list 2026-11-29, in this order):
          ~2x thinner than the GB's (keeping the GB's world period). Scratch: gbseq.py (PyBoy
          frames while a location's first bridge is in view).
        ROM 1936d3be8cb2, arcade_check passes; VJ TIME TRIAL Missouri e 338 / Oregon e 547.
+   - NEW YORK / MICHIGAN ROAD SHADING (2026-12-14, user: "le rendu des courses New York et
+     Michigan n'est pas bon, reproduis le rendu GBC"). Seen: Michigan's road one flat pale yellow,
+     New York's dark with black bars. Cause: these two GB courses shade the road by SCREEN LINE (a
+     depth gradient: Michigan light sand far / dark brown near, New York black far / grey near),
+     not by the course; gbroadpal measured line 138 only, so screenK.png's other lines matched no
+     palette and the tile was all index 3 (Michigan) / mostly 3 (New York).
+     - tools/gbroadpal.py: 'lines' (LINES = 4, 5) = per GB line 96-143 the commonest exact set of
+       3 colours between the flat road's edges (first 3000 frames; hills / bends outvoted).
+     - 20_tracks.py: gbline(k) (roadtex's GB line <-> entry offset j mapping, split out);
+       roadtex(pals={line: palette}) indexes each GB line against its own palette (nearest colour:
+       best-overlap matching shifted indexes, light bars on New York); DEPTHJ = 112 offsets ->
+       palette of the GB line drawing j; road.json 'depth' (P, entries, row base per j) + 'track'.
+     - road.s shade (from mdraw, VBlank start, GPU idle): rewrites the row words of the 112 entries
+       from the camera (= the player's entry, DIST >> 5; lap wraps) = e % P + base[j].
+       Shortcut: the GB's small per-course variation of these courses' palettes (line 138's 29 New
+       York palettes) is dropped.
+     Verified in VJ (TIME TRIAL New York / Michigan ~frame 3400 next to PyBoy frames): New York grey
+     road, light kerbs, white centre dashes, dark far; Michigan's sand gradient. ROM 654c40799317,
+     arcade_check + champ + pause_quit pass. Not checked: ARCADE / ENDURANCE / CHAMPIONSHIP courses
+     of these locations on screen (same tables per course).
+     Then (same day, user: "les objets sur les côtés de la route ainsi que les panneaux sont noirs,
+     le brouillard est absent de Michigan, la nuit de New York ne correspond pas"):
+     - Objects black: with FF97 set (New York $ff, Michigan 1) the GB OBJ palette setter 2E:6F84
+       reads table 2E:7337, not 71E1; palette = stream palette (high nibble) + a level 0-15 by
+       distance (15 = near, full colour; 0 = black New York / white Michigan; read from the OAM
+       shadow C000: y 60-76 -> 0-3 ... y 108+ -> 15). gbobjects.palette(n, table); opal(pal >=
+       $100) = table 7337; roadside() takes level 15 (0x10f | pal) on FADE courses.
+       (Objects' fade by distance: done 2026-12-16, below.)
+     - Ground fade: fade(k, lpal) = per GB line the share of colour left (road palette's distance
+       to FADE[k] (black / white) over line 143's); dgnd = 2 * DEPTHJ half entry offsets x 64 band
+       words faded by the GB line drawing that offset; road.s shade copies them to GROUNDRAM from
+       the camera's half entry (DIST >> 4) every frame (grid: negative half entries = GROUNDRAM's end).
+       Checked with offset-coded colours: screen line 236 reads offset ~16, 188 ~96, horizon ~184.
+     Verified in VJ (~frame 3400): New York ground brown near -> black at the horizon, Michigan
+     green near -> white (GB lines 108-136 the same range), signs coloured. ROM ebd8246b801a,
+     arcade_check + champ + pause_quit pass.
+     Then (2026-12-16, user: "le rendu de nuit et de brouillard n'est pas bon, les objets sur le côté
+     de la route semblent léviter et de temps en temps on voit un fond uni entre la route et le
+     background"):
+     - Plain band at hill crests (NY brown, Michigan a purple line): the race ISR's sky phase BG
+       table (+60, see HILL CRESTS) gave the ground's main colour / the panorama rows' colours;
+       FADE courses: all FADE[k]. The ground past shade's 224 half entries (roadcol's G table) =
+       FADE[k] too (was the unfaded bands); shade also covers the grid (half entry < 0 -> the
+       GROUNDRAM end, wrap to 0).
+     - Objects fade by distance as the GB: level = the GB frame index = 1 + 2 d / 7.5 (max 15), d =
+       GB steps from the horizon spawn (0) to the car ($78) (PyBoy C6xx frames x C801 palettes):
+       full colour except the last ~45 steps (olevels: per perspective step, line scale -> OP scale,
+       buckets FB = scale >> 2). GPU 1P $f039d8 (Burnout's pre-scaled frames path, dead since
+       PRESCALE was emptied; 20_tracks.py gpufade): descriptor +28 != 0 -> the record's descriptor
+       = table[scale >> 2]. Per faded combo: variants (fade colour, then fadelv's levels, 15 too:
+       Burnout's OP builder $f03dba takes +28 != 0 as pre-scaled frames -> noise), each with its own
+       descriptor / template (10_cars SPARE 32 -> 128; blank type 158 < 256). CLUT: 2 bpp
+       bitmaps (GB colours 1-3), 3-colour slots at 4-aligned offsets (FSLOTS: blocks 13/7/14, then
+       entries 5-7 / 9-11 of racer blocks 1-6 (2 bpp cars use 1-3; racer 7 = block 0's 5-7) and
+       block 0's 9-11 = 25 slots); in 4 bpp the OP ignores INDEX's low bits (a slot at block +4
+       showed +0: the racers' colours), so the projectiles (4 bpp, widths shared by all courses)
+       take a block start. Levels kept: New York 0/1/4/12/15, Michigan 0/4/12/15 (fadelv: closest
+       to olevels; 0 = one shared fade-colour slot).
+     - GPU store encoding: `store Rn,(Rm)` = reg1 Rm (address), reg2 Rn (gpu('store', 31, 22)).
+     - shade moved from mdraw (VBlank, before the GPU restart) to road (each frame): with it in
+       mdraw a full black line showed at the top in ~1 frame in 12 (0 in 36 after).
+     Verified in VJ (TIME TRIAL ~frames 2600-4800, 2 x 18 captures): far objects black (NY) / white
+     (Michigan), full colour nearer; crests dark / white down to the road; Arkansas unchanged.
+     ROM dccb7a8b792a, arcade_check + champ + pause_quit pass. Not checked: missiles on these
+     courses (4 bpp slot at block 13's start), ARCADE / ENDURANCE / CHAMPIONSHIP variants on screen.
+     Round 4 (2026-12-16, user: "une ligne de lumiere a la moitie de la route" (New York), "le premier
+     morceau de route ... reste dans [le noir / le blanc] au moment ou on arrive dessus"):
+     - The track file has a look-ahead copy past entry n (entries n.. = the start's rows, base 0: the far
+       palette); before the line the GPU reads it, not entry 0, and shade only wrote entry 0..: the start
+       stayed black / white until the line. shade now writes both (a3 = TRACK + 4i for entry n + i).
+     - New York GB line 109 is brighter (83) than 108 / 110 (62 / 65): the dashes outvoted the road in
+       gbroadpal's per-line palette -> a light band mid-road. 20_tracks.py now replaces a line brighter or
+       darker than both neighbours (by > 5) with the one above.
+     ROM 02d89844f59d, arcade_check + champ + pause_quit pass; VJ New York 2800-4270, Michigan 2800-3300:
+     no stuck stretch, no light band.
    - SUPER BURNOUT CLEANUP DONE (2026-12-03, user: "nettoyage des elements Super Burnout, garde le
      mode 2 joueurs"). Reachability: gbmenu leaves through the title's $a3a4, which sets $20ae = 0
      and $20ba = $204c (0 race, 3 TIME TRIAL; never 2); the pause quit sets $20ae = 0 too. The boot

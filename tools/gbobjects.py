@@ -123,9 +123,10 @@ def pattern(v):
     return sorted(pat)
 
 
-def palette(n):
-    """Object palette n (ROM 2E:71E1, 6 bytes = colours 1-3) -> 4 RGB (colour 0 transparent)."""
-    a = 0x2e * 0x4000 + 0x71e1 - 0x4000 + 6 * n
+def palette(n, table=0x71e1):
+    """Object palette n (ROM 2E:71E1, 6 bytes = colours 1-3; 2E:7337 on the courses with FF97 set,
+    New York / Michigan) -> 4 RGB (colour 0 transparent)."""
+    a = 0x2e * 0x4000 + table - 0x4000 + 6 * n
     cols = [(0, 0, 0)]
     for c in range(3):
         w = rom[a + 2 * c] | rom[a + 2 * c + 1] << 8

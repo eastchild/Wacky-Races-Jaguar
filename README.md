@@ -74,7 +74,9 @@ written by Claude Code, directed and play-tested by a human.
   Burnout's road rows, scrolling with the car. No kerbs, edge lines or start chequer. The road
   changes colour as on the Game Boy (Arkansas's dirt stretches, Hawaii's sand, Alaska's ice
   bands...: `tools/gbroadpal.py` measures the Game Boy road palettes along each course), and the
-  Game Boy hills are real slopes (`tools/gbhills.py`).
+  Game Boy hills are real slopes (`tools/gbhills.py`). New York's night and Michigan's fog: as
+  on the Game Boy, the road, the ground and the roadside objects fade into black / white with
+  distance.
 - Done: the cars stay on the road, as on the Game Boy (no driving on the grass, no slowdown at
   the edge; the Game Boy roadside objects are out of reach there too).
 - The Game Boy menus, rebuilt natively (`patches/30_menu.py`, `src/gbmenu.s`, captured by
@@ -284,7 +286,9 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   avec la voiture. Plus de vibreurs, de lignes de bord ni de damier de départ. La route change de
   couleur comme sur Game Boy (portions de terre d'Arkansas, sable d'Hawaii, bandes de glace
   d'Alaska... : `tools/gbroadpal.py` mesure les palettes de route Game Boy le long de chaque
-  course), et les collines Game Boy sont de vraies pentes (`tools/gbhills.py`).
+  course), et les collines Game Boy sont de vraies pentes (`tools/gbhills.py`). Nuit de New York
+  et brouillard du Michigan : comme sur Game Boy, la route, le sol et les objets du bord de route
+  se fondent dans le noir / le blanc avec la distance.
 - Fait : les voitures restent sur la route, comme sur Game Boy (plus de conduite dans l'herbe,
   pas de ralentissement au bord ; sur Game Boy aussi, les objets du bord de route sont hors
   d'atteinte).
