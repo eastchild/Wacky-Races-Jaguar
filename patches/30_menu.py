@@ -33,6 +33,12 @@ RSB = 0x100000  # racer select RAM: scenery + road strips, then the current text
 RSTEXT, RSCARS = 0x10a000, 0x112000  # (German Red Max text: 29.5 KB)
 RSSLOT = 0xf000  # 2 slots of racer images from RSCARS (to the screen buffers $130670)
 LOCKED = [1, 3, 5, 7]  # = tools/gbmenus.py: racers locked at first (silhouette sets 8 + i; gbmenu.s LKI)
+# OPTIONS PASSWORD (GB 01:724d): each sets the GB lock mask $CAD5 (bit (1 - r) & 7 = racer r unlocked)
+# and both cups won (CB03 / CB04), then the title; MUTTLEY also sets CAF0 (Select ends a race: not ported)
+PASSWORDS = [('BLDFMTZ', 0xaa), ('TDHZGBB', 0xab), ('MCDFGHJ', 0xea), ('JDMRRPG', 0xeb), ('CCBLLHT', 0xae),
+             ('NMGVZZJ', 0xaf), ('TBBPLZX', 0xee), ('KBDTPPM', 0xef), ('CHKZMNP', 0xba), ('RBRZWNP', 0xbb),
+             ('CQLSPHJ', 0xfa), ('BCHJHLP', 0xfb), ('VCDPVZB', 0xbe), ('DKXZKHJ', 0xbf), ('LLKBPMK', 0xfe),
+             ('VWDFZDK', 0xff), ('MUTTLEY', 0xff)]
 NRS = 8 + len(LOCKED)  # racer select image/text sets
 RSENT = 10  # RSIMG entries per racer: the portrait + up to 9 car images (Army Surplus has 9)
 FIRST = [0, 7, 6]  # challenge -> its first course slot (FUN: Arkansas, SUPER: Nevada, CRAZY: Oregon;
@@ -187,7 +193,10 @@ def modes(d, img0):
     (DIFFICULTY SPEED PASSWORD EXIT) selected / grey (per language: the boxes hold some text). All unpacked at PATCH (fixed slots: the
     image table rows of language L give that language's sizes). Images are numbered from img0. Record
     = (image, 0, rows, XPOS, YPOS) as gbmenu.s objs; OPTREC: per
-    language 13 records: car selected rows 0-3, car grey rows 0-3, DIFFICULTY values 0-2, SPEED 0-1."""
+    language 13 records: car selected rows 0-3, car grey rows 0-3, DIFFICULTY values 0-2, SPEED 0-1.
+    Then the PASSWORD letters (gbmenus.py password(): 26 transparent 8x8 images, the same in every
+    language, after its 13) -> syms: PWIMG (language 0's A), PWNP (images per language), PWXT (XPOS of
+    the 7 cells), PWY, PWTAB (17 x 7 letters 0-25 + the racers unlocked, $2150), NPW."""
     ld = lambda n: Image.open(os.path.join(d, n + '.png')).convert('RGB')
 
     def bbox(a, b, rows=None):
@@ -205,7 +214,9 @@ def modes(d, img0):
         return [(a0, a1 + 1) for a0, a1 in out]
     scr = []
     opt = {(L, s): ld('opt%d_%s' % (L, s)) for L in range(LANGS) for s in ('exit', 'diff', 'kami', 'baby', 'speed', 'mph', 'pass')}
-    ocols = sorted({c for im in opt.values() for c in im.getdata()})
+    glyph = Image.open(os.path.join(d, 'pwglyph.png')).convert('RGBA')
+    glyphs = [glyph.crop((8 * k, 0, 8 * k + 8, 8)) for k in range(26)]
+    ocols = sorted({c for im in opt.values() for c in im.getdata()} | {c[:3] for c in glyph.getdata() if c[3]})
     for L in range(LANGS):
         scr.append(screen(opt[L, 'exit'], ocols))
     per = []  # per language: [(image, box)] header, diff 0-2, speed 0-1, cursor cars selected rows 0-3, grey rows 0-3
@@ -231,8 +242,8 @@ def modes(d, img0):
                 box = (cx[0], rowsel[r][0], cx[2], rowsel[r][1])
                 cars.append((src.crop(box), box))
         per.append([(im.crop(db), db) for im in dv] +
-                   [(opt[L, sh].crop(sb), sb) for sh in ('speed', 'mph')] + cars)
-    NP = len(per[0])  # 13 images per language
+                   [(opt[L, sh].crop(sb), sb) for sh in ('speed', 'mph')] + cars + [(g, None) for g in glyphs])
+    NP = len(per[0])  # 13 images per language + 26 letters
     # RAM slots: max size of each per-language patch
     slots, at = [], PATCH
     for i in range(NP):
@@ -243,14 +254,14 @@ def modes(d, img0):
 
     def row(im, a):
         dw = im.width // 8
-        p2 = 3 << 12 | 1 << 15 | dw << 18 | dw << 28  # 8 bpp, opaque
+        p2 = 3 << 12 | 1 << 15 | dw << 18 | dw << 28 | (im.mode == 'RGBA') << 47  # 8 bpp, opaque (letters: TRANS)
         return struct.pack('>IHHII', a, im.width, im.height, p2 >> 32, p2 & 0xffffffff)
 
     def rec(k, im, box):
         return struct.pack('>HHHHH', k, 0, im.height, round(XPOS + box[0] * XS) & 0xfff, round(2 + 2 * (LINE0 + box[1] * YS)))
     for L in range(LANGS):
         tab += b''.join(row(im, slots[i]) for i, (im, box) in enumerate(per[L]))
-    ix = lambda cols, im: bytes(cols.index(c) + 1 for c in im.getdata())
+    ix = lambda cols, im: bytes(cols.index(c[:3]) + 1 if len(c) < 4 or c[3] else 0 for c in im.getdata())
     for L in range(LANGS):
         blob = bytearray(at - PATCH)
         for i, (im, box) in enumerate(per[L]):
@@ -259,7 +270,14 @@ def modes(d, img0):
         blobs.append(sbunpack.pack(bytes(blob)))
     optrec = b''.join(b''.join(rec(img0 + NP * L + 5 + i, *per[L][5 + i]) for i in range(8)) +
                       b''.join(rec(img0 + NP * L + i, *per[L][i]) for i in range(5)) for L in range(LANGS))
-    return scr, tab, blobs, optrec
+    unl = lambda v: sum(1 << r for r in range(8) if v >> ((1 - r) & 7) & 1)
+    assert unl(0xaa) == sum(1 << r for r in range(8) if r not in LOCKED)
+    gy = lambda y: round(2 + 2 * (LINE0 + y * YS))
+    import gbmenus  # PW_X, PW_Y
+    pw = dict(PWIMG=img0 + 13, PWNP=NP, PWY=gy(gbmenus.PW_Y), NPW=len(PASSWORDS),
+              PWXT=cart(struct.pack('>7H', *(round(XPOS + (gbmenus.PW_X + 8 * c) * XS) & 0xfff for c in range(7)))),
+              PWTAB=cart(b''.join(bytes(ord(ch) - 65 for ch in w) + bytes([unl(v)]) for w, v in PASSWORDS)))
+    return scr, tab, blobs, optrec, pw
 
 
 def racers(d):
@@ -563,7 +581,7 @@ def apply(mods):
         boots += struct.pack('>IIHH', cart(img), cart(pal), nf, n)
     isky, iimg, itab, irec, isrec, inf, sign1 = intro(d)
     assert len(scr) == T_OPT
-    mscr, mtab, mblobs, optrec = modes(d, len(itab) // 16)
+    mscr, mtab, mblobs, optrec, pwsyms = modes(d, len(itab) // 16)
     scr += mscr
     assert len(scr) == T_RS
     (rscr, rstrips, robjs, rsimg, rsseq, rtexts, rstarts, xtab, pw, ph, rh, th) = racers(d)
@@ -577,7 +595,7 @@ def apply(mods):
     scr.append(isky)  # last screen id = the intro sky
     yp = lambda gy: round(2 + 2 * (LINE0 + gy * YS))
     pscr, pchars, pfont, pmsgs, pbox, pnames = podium()
-    syms = dict(T_INTRO=len(scr) - 1, T_LANG=T_LANG, T_OPT=T_OPT, T_RS=T_RS,
+    syms = dict(**pwsyms, T_INTRO=len(scr) - 1, T_LANG=T_LANG, T_OPT=T_OPT, T_RS=T_RS,
                 RSB=RSB, RSTEXT=RSTEXT, RSSTRIPS=cart(rstrips), RSOBJS=cart(b''.join(struct.pack('>II', cart(b), dst) for b, dst in robjs)), RSIMG=cart(rsimg),
                 RSSEQ=cart(rsseq), XTAB=cart(xtab), NRS=NRS, UNLOCK0=sum(1 << r for r in range(8) if r not in LOCKED),
                 RSTXT=cart(b''.join(struct.pack('>IHHH', cart(b), *st) + bytes(2) for b, st in zip(rtexts, rstarts))),

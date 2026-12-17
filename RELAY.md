@@ -135,7 +135,11 @@ Done and verified in JagMCP (not on a real console):
   objects' colours + the ground faded by distance (road.s shade), then (2026-12-16) objects faded
   by distance (GPU descriptor per scale, 2 bpp CLUT slots) + crest fill, then (2026-12-16 round 4)
   look-ahead rows + New York light line. Validated by the user, committed.
-  Not checked yet: TIME TRIAL start (olp at $8f64), the sound (no audio dump), real hardware
+  Then (2026-12-16) item 7 "TIME TRIAL START AND ITEMS CHECKED": the user's (3); one
+  fix (start wipe's grey frames, hud.s WFUL). Validated by the user 2026-12-17, committed.
+  Then (2026-12-17) item 7 "OPTIONS PASSWORD": the user's (4) (the challenge select
+  slide was already done: MUTTLEY pulls the signs, 2026-12-02). Validated by the user 2026-12-17, committed.
+  Not checked yet: the sound (no audio dump), real hardware
   (blitter overlapping copy, load time vs the 11 dropped frames).
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
   and the items by a real pickup + fire (W / ghost, also against the rival: GB CONTACTS); (4) menu
@@ -218,7 +222,7 @@ Next steps (user's list 2026-11-29, in this order):
    (Burnout: `$6e4c0` = 0 opponents). OPTIONS: GB sign per language + objects (static list
    OBJREC, OBJON): the 4 cursor cars (selected/grey) and the DIFFICULTY (PRO KAMIKAZE BABY ->
    Burnout `$204a` 1 2 0) and SPEED (KMH MPH: shown only, no Burnout unit option) values; EXIT or
-   Option -> title; PASSWORD not done. Patches (TT header, values, cars) = opaque rectangles cut
+   Option -> title; PASSWORD: see item 7 "OPTIONS PASSWORD". Patches (TT header, values, cars) = opaque rectangles cut
    where captures differ (30_menu.py modes()), unpacked per language at PATCH ($13c000).
    All 9 course cards now (screens T_CARD+slot). GB facts: OPTIONS starts on EXIT, Down wraps.
    Menu state kept across races in RAM $2140 = $5742 (menus seen: back from a race -> title
@@ -274,8 +278,8 @@ Next steps (user's list 2026-11-29, in this order):
    Jaguar (45000 frames, B held, RAM polled through the GDB stub): FUN = slots 0, 3, 8 with
    $2146 1, 2, 3, then the title (the held B started a new challenge: $2146 1, slot 0). This also
    verifies the return to the menus after a full race.
-   Remaining, in order: challenge select slide animation (static now), Options PASSWORD, CRAZY
-   unlock rule, racer unlocks (rule above). Red Max DONE 2026-11-29 (see 8 RACERS + LOCKS).
+   Remaining, in order (2026-12-17: all done: the slide = MUTTLEY pulls the signs, PASSWORD, the
+   CRAZY / racer unlock rules in GB PODIUM). Red Max DONE 2026-11-29 (see 8 RACERS + LOCKS).
    GB facts: flow = Infogrames logo, intro, language (6), title menu ARCADE / ENDURANCE /
    CHAMPIONSHIP / TIME TRIAL / OPTIONS (cursor wraps), CHOOSE YOUR RACER (Right = next; locked
    racers are silhouettes, `$CAD5` = $FF unlocks all = MUTTLEY cheat), SELECT A CHALLENGE (slides):
@@ -1737,6 +1741,48 @@ Next steps (user's list 2026-11-29, in this order):
      frames (1:62f6 bytes 0-1, the car turned) not ported; the player's push stops at Burnout's
      road edge; the C519 aim count of 5cfb (resets the cooldown by difficulty) not ported; C1FF
      and C52F ignored. Not checked: the W / ghost cases, ENDURANCE, real hardware.
+   - TIME TRIAL START AND ITEMS CHECKED (2026-12-16, user: "Occupe-toi du depart du Time Trial et des
+     objets" = the 2026-12-09 list's (3)). GB (PyBoy, scratch gbtt.py: title Down x3 at 3830-3910, A
+     at 3950 / 4170 / 4390 / 4610): TIME TRIAL starts like ARCADE: card, white, pattern, slide, 3 2 1,
+     flag, clock 00:00 through the countdown. Jaguar (VJ, tt.json, every frame 1880-1996): the same,
+     no black frame (olp at $8f64 works), the clock 00:01 64 frames after the flag.
+     - FIXED: the start wipe's last full-cover frames showed its light colour GREY below line ~23
+       (ARCADE too: frame 1565 of arc.json; TIME TRIAL 1946-1948). The full cover uses CLUT 254 / 255
+       (the HUD's item icon colours); hud's `update` wrote ICOLS there at once as soon as the wipe
+       left full cover, while the list on screen (built 1-2+ frames earlier) still showed the full
+       cover. hud.s: WFUL (WOBJ+162) = 8 at every full-cover frame, update skipped while it counts
+       down (the slide reveals the icon ~30 frames later). VJ: no grey left in 50 frames of each start.
+       (A full-cover frame seen between slide frames in captures = run-to-run jitter: each capture
+       is its own run, the next one's strip was as wide as the one before.)
+     - Items by fire (scratch shlog.py: vj_ram's item=N, HELD = N + ROUL $80 = the roulette's end,
+       fired by A in the recipe through `use`; ARCADE, B held, A every 124 frames, 13000 frames):
+       no item: 8 rival shoves + 2 player bounces (+ 3 shoves under a W won at the roulette); W (11):
+       77 uses, 3 shoves, 0 bounces, car in W colours; ghost (12): 78 uses, 0 contacts, the cars
+       overlap (GB: W wins the contact, the ghost has none). TIME TRIAL (ttlog.py): each W picked
+       gives item 4 ready + TTPICK + 1, fired by A (HELD 0). The W pickup -> roulette path:
+       arcade_check. ROM cc24516afbcf, arcade_check + champ + pause_quit pass. Not checked: the
+       roulette landing on 11 / 12 by chance (same `use` path), real hardware.
+   - OPTIONS PASSWORD (2026-12-17, user: "passe au point 4"). GB (PyBoy, analysis/disasm bank_01
+     70bb-7359): no save: 17 cheat codes (table 01:724d: count, 7 ASCII letters + handler each). A B
+     Select Start or Right on PASSWORD (C1A0 row 2) types it (CAA0 $ff): 7 letters CAA2-CAA8 (0-25,
+     tiles $51 + letter at map $9b67 = screen x 60, y 104; kept until power off), cursor CAA1 (Left /
+     Right wrap 0-6), Up = next letter, Down = previous (wrap A-Z), the cursor's letter hidden while
+     FF9E bit 3 is clear; any of A B Select Start: CAA0 = CAA1 = 0, checked: a match jumps to its
+     handler: CAD5 = its mask ($aa..$ff: the 16 sets of the 4 locked racers; MUTTLEY $ff + CAF0 $ff =
+     Select ends a race at the current place), CAEE 0, CB03 = CB04 = $ff (both cups won), C1A0 3 ->
+     title; else effect $15 and the menu, the line gone. The GB never shows the codes (only the
+     checker reads the table).
+     Jaguar: tools/gbmenus.py password() (`gbmenus.py password`) -> build/gbmenu/pwglyph.png (26
+     letters 8x8, transparent over the line's flat grey: same at every cell, EN = FR, asserted);
+     30_menu.py modes(): the letters = 26 more images per language patch (TRANS, colours added to
+     the OPTIONS palette), PASSWORDS table (racer r unlocked = CAD5 bit (1 - r) & 7: $aa -> $55,
+     asserted) -> PWTAB (7 letters + $2150), PWXT / PWY / PWIMG / PWNP. gbmenu.s options: PWE / PWC
+     / PWB (VARS+92..), cleared at cold boot (PWB) / options entry (PWC); while typing OBJREC gets
+     the letters (13 records: its last 4 bytes over BROWS, intro only); a match: $2150 = the
+     racers, CUPS |= 7, title. Verified in VJ (pwj2.json, GDB): TDHZGBB typed (Down x7 = T...),
+     title, $2150 $57 (Dastardly) + CUPS 7, the racer select shows Dastardly unlocked; a wrong code:
+     the menu, the line gone. ROM 484c13e48bf4, arcade_check + champ + pause_quit pass. Not done:
+     the GB sounds $14 / $15 (no menu sounds at all yet), MUTTLEY's Select-ends-the-race (CAF0).
    - GB END OF RACE (2026-12-12, user: "retire l'animation de fin de course qui correspond à Super
      Burnout et refait la même que celle du jeu GBC"). Burnout (1P line crossing `$9740`): `$c1b1e`
      -1, `$da2e` 1, the camera brakes to a halt (player +$5e = 3, `$9392`) while the bike rides on

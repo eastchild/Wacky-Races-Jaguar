@@ -28,6 +28,7 @@ WSTG	equ	WOBJ+128		; 24 bytes: the next WOBJ
 WCOL	equ	WOBJ+152		; .l dark << 16 | light
 WCAD	equ	WOBJ+156		; .l their CLUT address
 WPEND	equ	WOBJ+160		; .w staged
+WFUL	equ	WOBJ+162		; .w frames left to keep CLUT 254 / 255 the wipe's after its full cover
 ; The lightning's bolt (bolt) likewise: CDOBJ from BSTG at every ISR's start while BPEND is set.
 BSTG	equ	CDOBJ+32		; 24 bytes: the bolt's CDOBJ
 BPEND	equ	CDOBJ+56		; .w a bolt shown
@@ -155,7 +156,13 @@ hud:	movem.l	d0-d7/a0-a5,-(sp)
 .nc:	bsr.s	cover
 	beq.s	.up
 	bsr	wipe			; Z: full cover (the HUD hidden: not updated, its CLUT
-	beq.s	.nw			; 254 / 255 the wipe's)
+	bne.s	.ws			; 254 / 255 the wipe's), and 8 frames after it: the list on
+	move.w	#8,WFUL			; screen lags (TIME TRIAL: 2+ frames) and still shows the full
+	bra.s	.nw			; cover (update's icon colours turned its lines grey; the slide
+.ws:	tst.w	WFUL			; reveals the icon ~30 frames later)
+	beq.s	.up
+	subq.w	#1,WFUL
+	bra.s	.nw
 .up:	bsr	update
 	bsr	count
 .nw:	movem.l	(sp)+,d0-d7/a0-a5

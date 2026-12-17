@@ -1,5 +1,5 @@
 """Capture the GB menu screens (PyBoy) for the Jaguar menus (patches/30_menu.py).
-gbmenus.py -> build/gbmenu/{title0-4,racer0-6,chal0-2,cardK}.png (160x144 RGB).
+gbmenus.py [password] -> build/gbmenu/{title0-4,racer0-6,chal0-2,cardK}.png (160x144 RGB).
 Flow (English): language A at 3730, title (ARCADE..OPTIONS) from ~3800, A -> racer select,
 A -> challenge select (FUN / SUPER / CRAZY, Right = next), A -> course card -> race.
 Times are frames from power-on; the screens are taken once their slide/animation settled."""
@@ -211,6 +211,51 @@ def modes():
                    (5000, 'right'), (5100, 'down')],
             {4390: 'opt%d_exit' % L, 4490: 'opt%d_diff' % L, 4590: 'opt%d_kami' % L, 4690: 'opt%d_baby' % L,
              4890: 'opt%d_speed' % L, 4990: 'opt%d_mph' % L, 5190: 'opt%d_pass' % L})
+
+
+PW_X, PW_Y = 60, 104  # OPTIONS PASSWORD line (GB map $9b67): 7 cells of 8 px
+
+
+def password():
+    """OPTIONS PASSWORD letters (GB 01:714f: CAA2-CAA8 = 0-25, tiles $51 + letter): A on PASSWORD,
+    the 7 cells set to each letter (frames with FF9E bit 3 set: the cursor's letter shown) ->
+    pwglyph.png (RGBA 26 x 8 px wide, 8 high: the letter's pixels over the line's flat grey, which
+    the screen already has; the same at every cell and in every language, checked 2026-12-17)."""
+    ev = [(LANG, 'a')] + [(3900 + 60 * i, 'down') for i in range(4)] + [
+        (4200, 'a'), (4400, 'down'), (4800, 'down'), (5100, 'down'), (5300, 'a')]
+    p = gbrace.boot()
+    held = {}
+    for n in range(1, 5400):
+        for b in [b for t, b in ev if t == n]:
+            p.button_press(b)
+            held[b] = n
+        for b, t in list(held.items()):
+            if n == t + 8:
+                p.button_release(b)
+                del held[b]
+        p.tick(1, n == 5290)
+        if n == 5290:
+            blank = p.screen.image.convert('RGB').copy()
+    out = Image.new('RGBA', (26 * 8, 8))
+    for k in range(26):
+        for a in range(0xCAA2, 0xCAA9):
+            p.memory[a] = k
+        on = 0
+        while on < 3:
+            p.tick(1, True)
+            on = on + 1 if p.memory[0xFF9E] & 8 else 0
+        im = p.screen.image.convert('RGB')
+        for c in range(7):
+            g = [im.getpixel((PW_X + 8 * c + x, PW_Y + y)) for y in range(8) for x in range(8)]
+            b = [blank.getpixel((PW_X + 8 * c + x, PW_Y + y)) for y in range(8) for x in range(8)]
+            g = [q + (255,) if q != r else (0, 0, 0, 0) for q, r in zip(g, b)]
+            if c == 0:
+                cell = g
+            assert g == cell and len(set(b)) == 1, (k, c)
+        for i, q in enumerate(cell):
+            out.putpixel((8 * k + i % 8, i // 8), q)
+    p.stop(save=False)
+    out.save(os.path.join(OUT, 'pwglyph.png'))
 
 
 RS_BANDS = {'pano': (49, 120), 'road': (120, 136), 'text': (136, 143)}  # GB rows of the scrolling bands
@@ -677,6 +722,7 @@ def main():
     languages()
     racer_scene()
     modes()
+    password()
     boot_clips()
     intro()
     title_layers()
@@ -695,4 +741,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    password() if sys.argv[1:] == ['password'] else main()

@@ -56,8 +56,12 @@ OC	equ	VARS+80			; OPTIONS cursor row 0-3
 DIFV	equ	VARS+82			; OPTIONS difficulty (GB order: 0 PRO 1 KAMIKAZE 2 BABY)
 SPDU	equ	VARS+84			; OPTIONS speed unit (0 KMH 1 MPH)
 OBJON	equ	VARS+86			; static object list OBJREC shown (TIME TRIAL header, OPTIONS)
-OBJREC	equ	VARS+$100		; word n, n x (image, rows skipped, rows, XPOS, YPOS)
+OBJREC	equ	VARS+$100		; word n, n x (image, rows skipped, rows, XPOS, YPOS) (13 in OPTIONS:
+					; its last 4 bytes over BROWS, used by the intro only)
 SPTR	equ	VARS+88			; intro sprite records (cart): next frame to compose
+PWE	equ	VARS+92			; OPTIONS PASSWORD being typed (GB CAA0)
+PWC	equ	VARS+94			; its cursor 0-6 (GB CAA1)
+PWB	equ	VARS+96			; its 7 letters 0-25 (GB CAA2-CAA8; kept until power off)
 BROWS	equ	VARS+$180		; per sprite layer (3): used box y0 y1 x0 x1 (8 bytes)
 PSIGN	equ	VARS+108		; intro: published frame's sign records
 NEWBUF	equ	VARS+112		; intro: published sprite layer (0-2)
@@ -309,6 +313,8 @@ lang:	move.w	#1,MSONG.w
 	move.w	#$5742,$2140.w
 	move.w	#UNLOCK0,$2150.w	; racers unlocked (bit = GB racer): the GB's start set
 	clr.w	CUPS			; no cup won, CRAZY locked
+	clr.l	PWB			; the password AAAAAAA
+	clr.l	PWB+4
 	clr.w	$2146.w			; no ARCADE challenge in progress
 	clr.w	$214a.w			; no ENDURANCE in progress
 	clr.w	$214c.w			; no CHAMPIONSHIP in progress
@@ -1484,10 +1490,16 @@ patches:
 	bra	unpack
 
 ; OPTIONS: cursor OC (rows DIFFICULTY SPEED PASSWORD EXIT), DIFFICULTY (GB order PRO KAMIKAZE BABY
-; -> Burnout $204a 1 2 0), SPEED (KMH MPH: shown only, Burnout has no unit option). Objects: the 4
-; cursor cars + the 2 values (OPTREC: 13 records per language).
+; -> Burnout $204a 1 2 0), SPEED (KMH MPH: shown only, Burnout has no unit option), PASSWORD (GB
+; 01:70bb: A B C or Right types it: 7 letters under it, the cursor's blinking 8 frames of 16; Up /
+; Down its letter, Left / Right the cursor, both wrapping; A B C Option: the end, checked against
+; PWTAB (GB 01:7126): a match unlocks its racers and the CRAZY Cup (both cups won), then the title;
+; else back to the menu, the line gone. GB sounds $14 / $15 not played: no menu sounds yet).
+; Objects: the 4 cursor cars + the 2 values (OPTREC: 13 records per language) + the letters.
 options:
 	move.w	#1,MSONG.w
+	clr.w	PWE
+	clr.w	PWC
 	bsr	patches
 	move.w	LANG,d0
 	add.w	#T_OPT,d0
@@ -1525,8 +1537,37 @@ options:
 	move.l	(a0)+,(a1)+
 	move.l	(a0)+,(a1)+
 	move.w	(a0)+,(a1)+
-	move.w	#1,OBJON
+	tst.w	PWE
+	beq.s	.on
+	move.w	LANG,d3			; the letters: image PWIMG + LANG x PWNP + letter
+	mulu	#PWNP,d3
+	add.w	#PWIMG,d3
+	lea	PWB,a0
+	lea	PWXT,a3
+	moveq	#6,d2			; records
+	moveq	#0,d1			; cell
+.pl:	cmp.w	PWC,d1			; GB 01:7175: the cursor's letter hidden while FF9E bit 3 is clear
+	bne.s	.ps
+	btst	#3,FRAMES+3
+	beq.s	.pn
+.ps:	moveq	#0,d0
+	move.b	(a0,d1.w),d0
+	add.w	d3,d0
+	move.w	d0,(a1)+
+	clr.w	(a1)+
+	move.w	#8,(a1)+
+	move.w	(a3),(a1)+
+	move.w	#PWY,(a1)+
+	addq.w	#1,d2
+.pn:	addq.l	#2,a3
+	addq.w	#1,d1
+	cmp.w	#7,d1
+	bne.s	.pl
+	move.w	d2,OBJREC
+.on:	move.w	#1,OBJON
 .lp:	bsr	waitpad
+	tst.w	PWE
+	bne	.pw
 	btst	#0,d0
 	beq.s	.nu
 	subq.w	#1,OC
@@ -1562,17 +1603,74 @@ options:
 	move.w	d0,$204a.w
 	bra	.ob
 .sp:	cmp.w	#1,OC
-	bne	.lp
+	bne	.na			; (PASSWORD: Right types it)
 	eor.w	#1,SPDU
 	move.w	SPDU,$2144.w
 	bra	.ob
 .na:	btst	#7,d0			; Option: back
 	bne.s	.ex
-	and.w	#$70,d0
+	move.w	d0,d1
+	and.w	#$70,d1
+	cmp.w	#2,OC			; PASSWORD: A B C or Right (GB 01:7208)
+	bne.s	.nw
+	and.w	#$78,d0
 	beq	.lp
-	cmp.w	#3,OC			; EXIT (PASSWORD: not done)
+	move.w	#1,PWE
+	bra	.ob
+.nw:	tst.w	d1
+	beq	.lp
+	cmp.w	#3,OC			; EXIT
 	bne	.lp
 .ex:	clr.w	OBJON
+	bra	title
+.pw:	lea	PWB,a0			; typing the password
+	move.w	PWC,d1
+	btst	#0,d0			; Up: the next letter
+	beq.s	.p1
+	addq.b	#1,(a0,d1.w)
+	cmp.b	#26,(a0,d1.w)
+	bne	.ob
+	clr.b	(a0,d1.w)
+	bra	.ob
+.p1:	btst	#1,d0			; Down: the previous one
+	beq.s	.p2
+	subq.b	#1,(a0,d1.w)
+	bpl	.ob
+	move.b	#25,(a0,d1.w)
+	bra	.ob
+.p2:	btst	#3,d0			; Right
+	beq.s	.p3
+	addq.w	#1,d1
+	cmp.w	#7,d1
+	bne.s	.pc
+	moveq	#0,d1
+	bra.s	.pc
+.p3:	btst	#2,d0			; Left
+	beq.s	.p4
+	subq.w	#1,d1
+	bpl.s	.pc
+	moveq	#6,d1
+.pc:	move.w	d1,PWC
+	bra	.ob
+.p4:	and.w	#$f0,d0			; A B C Option: the end (GB: A B Select Start)
+	beq	.ob			; (the blink)
+	clr.w	PWE
+	clr.w	PWC
+	lea	PWTAB,a1
+	moveq	#NPW-1,d2
+.pt:	moveq	#6,d1
+.pk:	move.b	(a0,d1.w),d3
+	cmp.b	(a1,d1.w),d3
+	dbne	d1,.pk
+	beq.s	.ok
+	addq.l	#8,a1
+	dbra	d2,.pt
+	bra	.ob			; no match: the menu, the line gone
+.ok:	moveq	#0,d0
+	move.b	7(a1),d0
+	move.w	d0,$2150.w		; racers unlocked (GB $CAD5)
+	or.w	#7,CUPS			; FUN and SUPER won: CRAZY unlocked (GB CB03 / CB04)
+	clr.w	OBJON
 	bra	title
 DIFMAP:	dc.b	1,2,0,0			; GB order -> Burnout $204a
 DIFINV:	dc.b	2,0,1,0			; Burnout $204a -> GB order
