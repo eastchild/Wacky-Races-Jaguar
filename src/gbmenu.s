@@ -86,6 +86,16 @@ PTOT	equ	VARS+172		; total points
 SUBRET	equ	VARS+174		; .l ptext: the message's next byte while a substitution is typed
 STAND	equ	VARS+180		; 8 bytes: GB ids by championship points
 SUBBUF	equ	VARS+188		; 32 bytes: the substitution typed
+CUPK	equ	VARS+220		; ARCADE: the podium's 2nd message (cupmsg) -> the PASSWORD screen
+EFR	equ	VARS+222		; ending scenes (efr): frame
+ESC	equ	VARS+224		; .l scenery columns (2 words a frame)
+EDSC	equ	VARS+228		; .l scenery bands: 2 x (RAM, width, rows, YPOS)
+ETX	equ	VARS+232		; .l text strip (RAM; 0 = none)
+ESQ	equ	VARS+236		; .l sprite records (image, XPOS, YPOS a frame; image -1 = none)
+EIM	equ	VARS+240		; .l sprite images (RAM, width, height)
+ETW	equ	VARS+244		; text strip width
+ELEN	equ	VARS+246		; ending: frames
+ETF	equ	VARS+248		; text: its first frame moving
 SKIND	equ	VARS+144		; sign select: 0 challenge (CHAL), 1 TIME TRIAL course (TTC)
 SCUR	equ	VARS+146		; the sign shown (SIGNS index)
 SSLD	equ	VARS+148		; challenge slide show: picture
@@ -177,7 +187,9 @@ gbmenu:	move.l	$100.w,SAVEISR
 	clr.w	$2146.w
 	bra	title
 .qq:	bsr	cupmsg			; podium: next challenge / a cup won (+ CRAZY, + a racer unlocked)
+	move.w	d7,CUPK
 	bsr	podium
+	bsr	pwshow			; then the GB's PASSWORD screen (the CRAZY CUP announced, a racer unlocked)
 	move.w	$2146.w,d0
 	move.w	CHAL,d1
 	cmp.w	#3,d0
@@ -185,7 +197,11 @@ gbmenu:	move.l	$100.w,SAVEISR
 	bsr.s	.slot			; next course of the challenge: its card, then the race
 	bra	card
 .cdone:	clr.w	$2146.w			; challenge over
-	bra	title
+	cmp.w	#2,CHAL
+	beq	ending			; CRAZY won: the GB's ending, credits, THE END, then the title
+	clr.w	CHAL			; else the challenge select on FUN (GB scene 6: 06:403c clears its
+	clr.w	MODE			; cursor CAE9)
+	bra	chal
 .slot:	mulu	#3,d1			; SLOT = CHSLOTS[CHAL][d0]
 	add.w	d1,d0
 	add.w	d0,d0
@@ -1198,6 +1214,211 @@ cupmsg:	moveq	#4,d7
 	move.w	d2,$2150.w
 	move.w	2(a0,d0.w),d7
 .e:	rts
+
+; GB 06:4000 after the podium: the PASSWORD screen (scene $7f + code) when the CRAZY CUP was announced
+; (CUPK 7 / 9) or a racer unlocked (11-14): code = the racers unlocked (Dastardly, Perfect, Red Max,
+; Army Surplus = $2150 bits 1 3 7 5 = GB CAD5 bits 0 6 2 4: 02:737b); a button ends it
+pwshow:	move.w	CUPK,d0
+	cmp.w	#7,d0
+	beq.s	.pw
+	cmp.w	#9,d0
+	beq.s	.pw
+	cmp.w	#11,d0
+	blo.s	.e
+	cmp.w	#14,d0
+	bhi.s	.e
+.pw:	move.w	#1,MSONG.w		; GB: bank $21 song 1
+	moveq	#0,d0
+	move.w	$2150.w,d1
+	btst	#1,d1
+	beq.s	.b1
+	bset	#0,d0
+.b1:	btst	#3,d1
+	beq.s	.b2
+	bset	#1,d0
+.b2:	btst	#7,d1
+	beq.s	.b3
+	bset	#2,d0
+.b3:	btst	#5,d1
+	beq.s	.b4
+	bset	#3,d0
+.b4:	add.w	#T_PW,d0
+	bsr	show
+.wt:	bsr	waitpad
+	and.w	#$f0,d0
+	beq.s	.wt
+.e:	rts
+
+; CRAZY CUP won (GB scenes $78-$7b, after the podium / PASSWORD; tools/gbending.py): white, the
+; player's ending (scenery, its car, its text: ELEN frames), credits (from white: the clip ECLIP, then
+; NCRED pages of 256 frames, the last CREDLAST; A B C or Option: THE END at once), THE END (NTEND
+; frames), then the title. The scenes' objects: efr, as raw objects (RSON)
+ending:	move.w	#T_WHITE,d0
+	bsr	show
+	move.w	#ESONG,MSONG.w
+	move.l	#EBLOB,d1		; scenery
+	move.l	#EBR,d2
+	bsr	unpack
+	move.w	RACER,d0		; its car
+	mulu	#12,d0
+	lea	ECAR,a2
+	adda.w	d0,a2
+	move.l	(a2)+,d1
+	move.l	#ECR,d2
+	bsr	unpack
+	move.l	(a2)+,EIM
+	move.l	(a2)+,ESQ
+	move.w	LANG,d0			; its text (12 bytes: packed, frames, width, start)
+	lsl.w	#3,d0
+	add.w	RACER,d0
+	mulu	#12,d0
+	lea	ETXT,a2
+	adda.w	d0,a2
+	move.l	(a2)+,d1
+	move.l	#ETR,d2
+	bsr	unpack
+	move.l	d2,ETX
+	move.w	(a2)+,ELEN
+	move.w	(a2)+,ETW
+	move.w	(a2)+,ETF
+	move.l	#ESCN,ESC
+	move.l	#EDESC,EDSC
+	moveq	#15,d5			; white (GB ~20 frames)
+.w0:	bsr	waitpad
+	dbra	d5,.w0
+	clr.w	EFR
+	move.w	#T_EBG,d0
+	bsr	show
+	bsr	efr
+	move.w	#1,RSON
+.el:	bsr	waitpad
+	addq.w	#1,EFR
+	move.w	EFR,d0
+	cmp.w	ELEN,d0
+	bhs.s	.cr
+	bsr	efr
+	bra.s	.el
+.cr:	clr.w	RSON			; credits
+	move.w	#T_WHITE,d0
+	bsr	show
+	lea	ECLIP,a2
+	move.l	(a2)+,d1
+	move.l	#OVL,d2
+	bsr	unpack
+	move.l	(a2)+,CLIPPAL
+	move.w	(a2)+,CLIPF
+	move.w	(a2)+,CLIPN
+	clr.w	CF
+	move.l	#OVL,CURPIX
+	move.w	#1,CLIPON
+.cf:	bsr	waitpad
+	and.w	#$f0,d0
+	bne.s	.te
+	move.w	CF,d0
+	cmp.w	CLIPF,d0
+	blo.s	.cf
+	clr.w	CLIPON
+	moveq	#0,d6			; page
+.pg:	move.w	d6,d0
+	add.w	#T_CRED,d0
+	bsr	show
+	move.w	#256,d5
+	cmp.w	#NCRED-1,d6
+	bne.s	.pf
+	move.w	#CREDLAST,d5
+.pf:	bsr	waitpad
+	and.w	#$f0,d0
+	bne.s	.te
+	subq.w	#1,d5
+	bne.s	.pf
+	addq.w	#1,d6
+	cmp.w	#NCRED,d6
+	blo.s	.pg
+.te:	clr.w	CLIPON			; THE END
+	move.w	#TSONG,MSONG.w
+	move.l	#TBLOB,d1
+	move.l	#TBR,d2
+	bsr	unpack
+	lea	TSPR,a2
+	move.l	(a2)+,d1
+	move.l	#TSR,d2
+	bsr	unpack
+	move.l	(a2)+,EIM
+	move.l	(a2)+,ESQ
+	move.l	#TSCN,ESC
+	move.l	#TDESC,EDSC
+	clr.l	ETX
+	clr.w	EFR
+	move.w	#T_TBG,d0
+	bsr	show
+	bsr	efr
+	move.w	#1,RSON
+.tl:	bsr	waitpad
+	addq.w	#1,EFR
+	cmp.w	#NTEND,EFR
+	bhs.s	.tq
+	bsr	efr
+	bra.s	.tl
+.tq:	clr.w	RSON
+	bra	title
+
+; ending scenes: frame EFR's objects into the unpublished raw buffer, then publish it: the 2 scenery
+; bands (EDSC; their columns from ESC), the text band (ETX: column EFR - ETF, from ETF: the GB's), the
+; sprite image (ESQ / EIM)
+efr:	movem.l	d0-d7/a0-a5,-(sp)
+	lea	RAWB0,a1
+	cmpa.l	RAWPUB,a1
+	bne.s	.bf
+	lea	RAWB1,a1
+.bf:	movea.l	a1,a5
+	addq.l	#2,a1
+	moveq	#0,d7			; objects
+	movea.l	ESC,a3
+	move.w	EFR,d0
+	lsl.w	#2,d0
+	adda.w	d0,a3
+	movea.l	EDSC,a4
+	moveq	#1,d6
+.bd:	move.w	(a3)+,d0		; band: d0 column, d1 rows, d2 strip, d3 YPOS, d4 width
+	move.l	(a4)+,d2
+	move.w	(a4)+,d4
+	move.w	(a4)+,d1
+	move.w	(a4)+,d3
+	bsr	band
+	dbra	d6,.bd
+	move.l	ETX,d2
+	beq.s	.nt
+	move.w	EFR,d0
+	sub.w	ETF,d0
+	bmi.s	.nt			; the bar blank until the GB writes its first letters
+	move.w	#ETH,d1
+	move.w	#YP_ETXT,d3
+	move.w	ETW,d4
+	bsr	band
+.nt:	movea.l	ESQ,a3
+	moveq	#0,d0
+	move.w	EFR,d0
+	mulu	#6,d0
+	adda.l	d0,a3
+	move.w	(a3)+,d0		; image
+	bmi.s	.ns
+	lsl.w	#3,d0
+	movea.l	EIM,a4
+	adda.w	d0,a4
+	move.l	(a4)+,(a1)+		; data
+	move.w	(a4)+,d2		; width (px)
+	lsr.w	#3,d2
+	move.w	d2,(a1)+		; data width (phrases)
+	move.w	d2,(a1)+		; shown width
+	move.w	(a4)+,(a1)+		; rows
+	move.w	(a3)+,(a1)+		; XPOS
+	move.w	(a3)+,(a1)+		; YPOS
+	move.w	#1,(a1)+		; transparent
+	addq.w	#1,d7
+.ns:	move.w	d7,(a5)
+	move.l	a5,RAWPUB
+	movem.l	(sp)+,d0-d7/a0-a5
+	rts
 
 ; GB end-of-race podium (02:724e): background, the 3 leading racers (road.s TOP3: GB ids, places
 ; 1-3), then the box types (6 frames a character, a line scrolls up when the box is full) the

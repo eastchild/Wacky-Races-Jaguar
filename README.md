@@ -140,7 +140,11 @@ written by Claude Code, directed and play-tested by a human.
 - After an Arcade race, the Game Boy podium (`tools/gbpodium.py`): the three leading racers and
   the Game Boy's texts in the chosen language, typed in its box (your place, next challenge,
   "Try again? A=Retry / B=Quit", the cups won). Winning FUN and SUPER unlocks the CRAZY cup;
-  winning CRAZY with Slag, Penelope, Ruffcut or the Ant Hill Mob unlocks a locked racer. When
+  winning CRAZY with Slag, Penelope, Ruffcut or the Ant Hill Mob unlocks a locked racer, then
+  the Game Boy's PASSWORD screen (Muttley's sign: the password of your unlocked racers, also
+  after the CRAZY cup is announced); winning CRAZY plays the Game Boy's ending (your racer's own
+  scrolling text in the chosen language, `tools/gbending.py`), credits (A skips) and THE END,
+  then the title; after another cup, back to the challenge select. When
   the time runs out, the Game Boy's "TIME OVER / RETRY ?" sign instead (A = yes, B = no), after
   the Game Boy's wipe to white, falling on Dastardly's car as on the Game Boy.
 - Endurance follows the Game Boy rules: its own 9 courses in a row, six CHECK POINTs each; at
@@ -155,7 +159,7 @@ written by Claude Code, directed and play-tested by a human.
   time becomes the course's record (shown on the course select), then back to the course select.
 - Music: each course plays its Game Boy tune with the race jingles (start, CHECK POINT, shields,
   elimination, time over, finish), and the menus play theirs (intro, language, title, options, racer and
-  course select, course card, podium), played by the Game Boy's own sound driver translated to
+  course select, course card, podium, password, ending, THE END), played by the Game Boy's own sound driver translated to
   the 68000 (`tools/ghx68.py`, from the Game Boy scores; `tools/ghxtest.py` checks it against
   the Game Boy) through Super Burnout's sound mixer with Game Boy waveforms. Super Burnout's own
   sound effects (motorbike engines, skids, crashes) and its speech ("best time"...) are off;
@@ -357,7 +361,11 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
 - Après une course Arcade, le podium du Game Boy (`tools/gbpodium.py`) : les trois premiers et
   les textes du Game Boy dans la langue choisie, tapés dans sa boîte (votre place, défi suivant,
   « Try again? A=Retry / B=Quit », coupes gagnées). Gagner FUN et SUPER débloque la coupe
-  CRAZY ; gagner CRAZY avec Slag, Penelope, Ruffcut ou l'Ant Hill Mob débloque un pilote.
+  CRAZY ; gagner CRAZY avec Slag, Penelope, Ruffcut ou l'Ant Hill Mob débloque un pilote, puis
+  l'écran PASSWORD du Game Boy (le panneau de Muttley : le mot de passe des pilotes débloqués,
+  aussi quand la coupe CRAZY est annoncée) ; gagner CRAZY joue la fin du Game Boy (le texte
+  défilant de votre pilote dans la langue choisie, `tools/gbending.py`), le générique (A le passe)
+  et THE END, puis le titre ; après une autre coupe, retour au choix du défi.
   Temps écoulé : le panneau « TIME OVER / RETRY ? » du Game Boy à la place (A = oui, B = non),
   après le volet du Game Boy vers le blanc, et qui tombe sur la voiture de Dastardly comme sur le
   Game Boy.
@@ -376,7 +384,7 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   sélection du circuit.
 - Musique : chaque circuit joue sa musique Game Boy avec les jingles de course (départ, CHECK
   POINT, boucliers, élimination, temps écoulé, arrivée), et les menus aussi (intro, langue, titre, options, choix
-  du pilote et du circuit, carte du circuit, podium) ; jouées par le pilote son du Game Boy
+  du pilote et du circuit, carte du circuit, podium, mot de passe, fin, THE END) ; jouées par le pilote son du Game Boy
   lui-même, traduit en 68000 (`tools/ghx68.py`, depuis les partitions Game Boy ;
   `tools/ghxtest.py` le compare au Game Boy), à travers le mixeur de Super Burnout avec les
   formes d'onde du Game Boy. Les bruitages de Super Burnout (moteurs de moto, dérapages, chocs) et ses voix

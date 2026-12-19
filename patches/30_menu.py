@@ -568,6 +568,118 @@ def fall(d):
     return screen(bg, cols), sblobs, crec, b''.join(struct.pack('>hhh', *e) for e in j['frames'])
 
 
+# GB screens after a won cup (tools/gbending.py): RAM of the ending's images (racer select / sign
+# select RAM, free then): its 2 scenery strips, the racer's text, its car images; then (the ending
+# over) THE END's strips and sprites over them
+EBR, ETR, ECR, ERAMEND = 0x100000, 0x10b000, 0x10f000, 0x130000
+TBR, TSR = 0x100000, 0x10e000
+ESONG, TSONG = 6, 5  # GB bank $21 songs: the ending and credits, THE END (PASSWORD: 1)
+
+
+def ending(d):
+    """-> dict: screens (16 PASSWORD, white, ending / THE END backgrounds, 26 credits pages), the
+    credits' clip (from white to the first page), and the symbols of gbmenu.s ending.
+    One palette for the ending and THE END (backgrounds, strips, texts, cars, sprites)."""
+    import gbending
+    j = json.load(open(os.path.join(d, 'ending.json')))
+    ld = lambda n: Image.open(os.path.join(d, n + '.png'))
+    gid = lambda r: (1 - r) & 7  # Jaguar racer -> GB id (C1C3)
+    out = dict(screens=[screen(ld('pw%d' % k).convert('RGB')) for k in range(16)])
+    out['screens'].append(screen(Image.new('RGB', (160, 144), (255, 255, 255))))
+    ebg, tbg = ld('end_bg').convert('RGB'), ld('endt_bg').convert('RGB')
+    eb = [ld('end_band%d' % k).convert('RGB') for k in range(2)]
+    tb = [ld('endt_band%d' % k).convert('RGB') for k in range(2)]
+    texts = {(L, r): ld('end_text%d_%d' % (L, gid(r))).convert('RGB') for L in range(LANGS) for r in range(8)}
+    ncar = {r: 1 + max(s[0] for s in j['car'][str(gid(r))]) for r in range(8)}
+    cars = {r: [ld('end_car%d_%d' % (gid(r), k)).convert('RGBA') for k in range(ncar[r])] for r in range(8)}
+    nspr = 1 + max(s[0] for s in j['endt_seq'])
+    sprs = [ld('endt_spr_%d' % k).convert('RGBA') for k in range(nspr)]
+    cols = set()
+    for im in [ebg, tbg] + eb + tb + list(texts.values()):
+        cols |= set(im.getdata())
+    for im in [c for cs in cars.values() for c in cs] + sprs:
+        cols |= {c[:3] for c in im.getdata() if c[3]}
+    cols = sorted(cols)
+    assert len(cols) <= 255, len(cols)
+    ix = {c: i + 1 for i, c in enumerate(cols)}
+    raw = lambda im: bytes(ix[c[:3]] if (len(c) < 4 or c[3]) else 0 for c in im.getdata())
+    out['screens'] += [screen(ebg, cols), screen(tbg, cols)]
+    out['screens'] += [screen(ld('cred%d' % k).convert('RGB')) for k in range(len(j['cred']['pages']))]
+    yp = lambda gy: round(2 + 2 * (LINE0 + gy * YS))
+    xp = lambda gx: round(XPOS + gx * XS) & 0xfff
+
+    def bands(strips, rows, at, end):
+        """strips -> (packed blob at RAM at, descriptors: 2 x (RAM, width, rows, YPOS))"""
+        blob, desc = b'', b''
+        for im, (y0, y1) in zip(strips, rows):
+            assert im.width % 8 == 0 and im.width >= 256 + 168
+            desc += struct.pack('>IHHH', at + len(blob), im.width, y1 - y0, yp(y0))
+            blob += raw(im)
+        assert at + len(blob) <= end, hex(at + len(blob))
+        return cart(sbunpack.pack(blob)), cart(desc)
+
+    def images(ims, seq, at, end):
+        """sprite images -> (packed blob at RAM at, table (RAM, width, height), per frame (image, XPOS,
+        YPOS))"""
+        blob, tab = b'', b''
+        for im in ims:
+            tab += struct.pack('>IHH', at + len(blob), im.width, im.height)
+            blob += raw(im)
+        assert at + len(blob) <= end, hex(at + len(blob))
+        recs = b''.join(struct.pack('>hHH', k, xp(x), yp(y)) for k, x, y in seq)
+        return struct.pack('>III', cart(sbunpack.pack(blob)), cart(tab), cart(recs))
+
+    # scenery columns per frame (gbmenu.s band: the strip column at GB x 0 = -offset mod 256):
+    # measured offsets = the formulas (ending: hills 1 px / 2 frames, ground 1 px / frame; THE END:
+    # the same until frame 192, then still), checked on the capture
+    n_end = max(v[0] for v in j['text'].values())
+    efun = [lambda f: (f + 1) >> 1, lambda f: f]
+    tfun = [lambda f: min(f, 192) >> 1, lambda f: min(f, 192)]
+    for fun, offs in ((efun, j['end_off']), (tfun, j['endt_off'])):
+        for fn, off in zip(fun, offs):
+            assert all(fn(f) == o for f, o in enumerate(off)), off[:20]
+    escn = b''.join(struct.pack('>HH', *(-fn(f) & 255 for fn in efun)) for f in range(n_end))
+    tscn = b''.join(struct.pack('>HH', *(-fn(f) & 255 for fn in tfun)) for f in range(len(j['endt_seq'])))
+    eblob, edesc = bands(eb, gbending.E_BANDS[:2], EBR, ETR)
+    tblob, tdesc = bands(tb, gbending.T_BANDS, TBR, TSR)
+    # texts: the bar blank until frame F0 (the GB writes the letters as they enter), then 1 px / frame:
+    # column at GB x 0 = f - F0 (checked until the text has gone); the strip padded with the bar's
+    # colour to the scene's last frame + 168
+    etxt = b''
+    for L in range(LANGS):
+        for r in range(8):
+            n, base, off = j['text']['%d_%d' % (L, gid(r))]
+            f0 = next(f for f, o in enumerate(off) if o) - 1
+            assert base == 0 and all(o == -max(0, f - f0) or o == off[-1] for f, o in enumerate(off)), (L, r)
+            t = texts[L, r]
+            w = max(t.width, n - f0 + 168)
+            w += -w % 8
+            u = Image.new('RGB', (w, t.height), t.getpixel((0, 0)))
+            u.paste(t, (0, 0))
+            assert ETR + w * t.height <= ECR
+            etxt += struct.pack('>IHHHH', cart(sbunpack.pack(raw(u))), n, w, f0, 0)
+    def cycle(seq):
+        """the car's records (captured in English) continued to n_end frames by their period (the
+        longer texts of other languages)"""
+        s0 = next(f for f, s in enumerate(seq) if s[0] >= 0)
+        per = next(p for p in range(8, 400) if all(seq[f] == seq[f - p] for f in range(s0 + p, len(seq))))
+        seq = list(seq)
+        while len(seq) < n_end:
+            seq.append(seq[-per])
+        return seq
+    ecar = b''.join(images(cars[r], cycle([tuple(s) for s in j['car'][str(gid(r))]]), ECR, ERAMEND) for r in range(8))
+    tspr = images(sprs, j['endt_seq'], TSR, ERAMEND)
+    img, pal, nf, n = clip(os.path.join(d, 'cred_fade.png'), None)
+    cr = j['cred']
+    assert cr['pages'] == [256 * k for k in range(len(cr['pages']))], cr['pages']
+    out['syms'] = dict(EBLOB=eblob, EDESC=edesc, ESCN=cart(escn), TBLOB=tblob, TDESC=tdesc, TSCN=cart(tscn),
+                       NTEND=len(j['endt_seq']), ETXT=cart(etxt), ECAR=cart(ecar), TSPR=cart(tspr),
+                       YP_ETXT=yp(gbending.E_BANDS[2][0]), ETH=gbending.E_BANDS[2][1] - gbending.E_BANDS[2][0],
+                       EBR=EBR, ETR=ETR, ECR=ECR, TBR=TBR, TSR=TSR, ECLIP=cart(struct.pack('>IIHH', cart(img), cart(pal), nf, n)),
+                       NCRED=len(cr['pages']), CREDLAST=cr['end'] - cr['pages'][-1], ESONG=ESONG, TSONG=TSONG)
+    return out
+
+
 def apply(mods):
     m = mods[MENU]
     d = os.path.join(ROOT, 'build', 'gbmenu')
@@ -592,10 +704,14 @@ def apply(mods):
     fscr, fsigns, fcars, ftab = fall(d)
     t_fall = len(scr)
     scr.append(fscr)
+    end = ending(os.path.join(ROOT, 'build', 'gbending'))
+    t_pw = len(scr)
+    scr += end['screens']
     scr.append(isky)  # last screen id = the intro sky
     yp = lambda gy: round(2 + 2 * (LINE0 + gy * YS))
     pscr, pchars, pfont, pmsgs, pbox, pnames = podium()
-    syms = dict(**pwsyms, T_INTRO=len(scr) - 1, T_LANG=T_LANG, T_OPT=T_OPT, T_RS=T_RS,
+    syms = dict(**pwsyms, **end['syms'], T_PW=t_pw, T_WHITE=t_pw + 16, T_EBG=t_pw + 17, T_TBG=t_pw + 18,
+                T_CRED=t_pw + 19, T_INTRO=len(scr) - 1, T_LANG=T_LANG, T_OPT=T_OPT, T_RS=T_RS,
                 RSB=RSB, RSTEXT=RSTEXT, RSSTRIPS=cart(rstrips), RSOBJS=cart(b''.join(struct.pack('>II', cart(b), dst) for b, dst in robjs)), RSIMG=cart(rsimg),
                 RSSEQ=cart(rsseq), XTAB=cart(xtab), NRS=NRS, UNLOCK0=sum(1 << r for r in range(8) if r not in LOCKED),
                 RSTXT=cart(b''.join(struct.pack('>IHHH', cart(b), *st) + bytes(2) for b, st in zip(rtexts, rstarts))),

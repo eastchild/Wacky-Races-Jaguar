@@ -12,6 +12,7 @@ turbo, shield, freeze, projectile), the result and the menu state. Options (act 
   place=N   RESULT = N as soon as it is set (the place at the line)
   qual      RESULT = 2 (qualified)              cup    $2146 = 3 (the challenge's last course)
   tp        after a shot, opponent 1 is put 60 entries ahead, centred
+  set=A:V[,A:V]  words written (hex) until the race's result is set (CHAL $2148, RACER $214e, CUPS $215c...)
 Garbage values (lap -30584) = the race module is not loaded (menus)."""
 RB = 0xb0440  # racer 0 (build.py RBASE: 90_racers.py moved the racer structs from $6ba0c)
 import os, socket, struct, sys, time
@@ -54,11 +55,12 @@ def main():
             res, = struct.unpack('>H', rd(0x2154, 2))
             g = struct.unpack('>4H', rd(0x2140, 8))
             print('%6.1f lap %d e %d x %d spd %d crash %d TIME %d pos %d | held %d roul %d boost %d bv %d sh %d fr %d '
-                  'mt %d moff %d | result %d set %d 2140 %04x 2146 %d' % (
+                  'mt %d moff %d | result %d set %d 2140 %04x 2146 %d 2150 %04x cups %d' % (
                       tl - t0, lap, pos >> 5, struct.unpack('>i', r[0x28:0x2c])[0], struct.unpack('>i', r[0xc:0x10])[0],
                       struct.unpack('>h', r[0x6e:0x70])[0], struct.unpack('>H', rd(0x161e0c, 2))[0],
                       struct.unpack('>H', rd(0x6e4c2, 2))[0], v[2], v[3], v[5], v[6], v[7], v[8], v[9], v[13], res,
-                      struct.unpack('>H', rd(0x2152, 2))[0], g[0], g[3]), flush=True)
+                      struct.unpack('>H', rd(0x2152, 2))[0], g[0], g[3],
+                      *struct.unpack('>H10xH', rd(0x2150, 14))), flush=True)
             if lap != 0:
                 continue
             if 'item' in opt and v[2] == 0:
@@ -76,6 +78,8 @@ def main():
                 wr(0x2154, 2, 2)
             if 'cup' in opt:
                 wr(0x2146, 3, 2)
+            for av in filter(None, opt.get('set', '').split(',') if res == 0 else ()):
+                wr(*(int(x, 16) for x in av.split(':')), 2)
             if 'tp' in opt and v[9] > 30:
                 wr(RB + 0xc8, pos + 60 * 32)
                 wr(RB + 0xcc, 0)

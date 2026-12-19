@@ -1139,7 +1139,49 @@ Next steps (user's list 2026-11-29, in this order):
      cleared at the language screen = cold boot): CRAZY's A refused while bit 2 is clear (FIRST
      CRAZY = Oregon now). CRAZY Cup won with Slag / Penelope / Ruffcut / Ant Hill Mob sets `$2150`
      bit Dastardly / Perfect / Army Surplus / Red Max (the GB unlock rule) with its text.
-   - Not verified: SUPER / CRAZY cups, the unlock texts and bits, the CRAZY lock (code only); the
+   - VERIFIED 2026-12-19 in Virtual Jaguar (test/vj_ram.py cup warp set=2148:C,215c:K,214e:R): SUPER
+     won with FUN won -> "the SUPER Cup. Get ready for the CRAZY CUP!", CUPS 1 -> 7; CRAZY won with
+     Slag -> "unlocked the MEAN MACHINE", `$2150` $55 -> $57; with Penelope -> "TURBO TERRIFIC",
+     $55 -> $5d; Slag again ($57) -> "won the CRAZY Cup.", $2150 kept; cold boot: CRAZY sign
+     LOCKED, its A refused.
+   - GB SCREENS AFTER A CUP (found 2026-12-19, PyBoy; PORTED 2026-12-19, see "PASSWORD SCREEN AND
+     ENDING" below): 02:737b stores CAEF = the unlock
+     set as a 4-bit code (CAD5 bits 0 / 6 / 2 / 4 -> bits 0-3) when the CRAZY CUP is announced
+     (FUN + SUPER won) or a racer is unlocked; CRAZY won sets CAEF $fe first. Scene 6 (0:0666,
+     after the podium) calls 06:4000: CAEF 0-15 -> scene $7f + code = PASSWORD screen (Muttley
+     holding a sign "PASSWORD" + that code's password, e.g. TDHZGBB; waits for a button), then CAEF
+     $fe (code != 0) or $ff; CAEF $fe -> scene $78 = the ENDING: the player's racer drives on a
+     scenery with a scrolling text of its own ("...Penelope Pitstop is the classy winner of the
+     Wacky Races."), scenes $79 / $7a credits (Dastardly + Muttley picture, "AN INFOGRAMES
+     PRODUCTION", PROGRAMMED BY, ART BY, DESIGN), $7b THE END (the Mean Machine, a dust cloud),
+     then the title (a button skips). Scene table bank $31:$5d6a (records of 6 bytes, $ff, handler).
+   - PASSWORD SCREEN AND ENDING (user 2026-12-19: "porte l'écran PASSWORD et la fin du jeu";
+     validated by the user 2026-12-19, committed). tools/gbending.py (PyBoy, state cached per language before its A, C1A0 = 5 / CAEF /
+     C1C3 forced when the language screen ends) -> build/gbending: pw0-15 (language-independent:
+     checked in French), the ending's bands from a sprites-off run (hills rows 26-103: 1 px / 2
+     frames, ground 104-127: 1 px / frame, both 256-periodic; THE END: hills, ground 104-143, still
+     after frame 192), its text strip per language and GB id (rows 132-139; the bar blank until F0,
+     the GB writes the letters as they enter, then 1 px / frame; edge columns not sampled: written
+     late), the car / THE END sprites = the OAM-rendered mask of the previous frame with the screen's
+     colours (deduped by content), credits = a clip (white, fade: 133 frames) + 26 pages (256 frames
+     each; credits and THE END are language-independent). GB measured: A skips the credits to THE
+     END, nothing skips the ending / THE END; any button ends PASSWORD; songs (0:0078): PASSWORD 1,
+     ending + credits 6, THE END 5 (tools/gbmusic.py MENU + 6, 5: their waves logged); after a cup
+     (not CRAZY) the GB's scene 6 = the challenge select with its cursor cleared (06:403c CAE9 = 0):
+     FUN (the port went to the title before).
+     30_menu.py ending(): one palette (ending + THE END), the bands' columns per frame = formulas
+     checked on the capture (ESCN / TSCN), car records continued by their period for the longer
+     texts; RAM $100000-$130000 (ending: bands, text $10b000, car $10f000; THE END over them).
+     gbmenu.s: .qq keeps cupmsg's kind (CUPK) -> pwshow (kinds 7 / 9 / 11-14: screen T_PW + code from
+     $2150 bits 1 3 7 5) -> CRAZY won: ending (white, efr raw objects per frame: 2 bands + text +
+     sprite, credits clip + pages, THE END, title); other cups: chal on FUN.
+     Verified in Virtual Jaguar (vj_ram cup warp set=...): CRAZY with Slag -> unlock text, PASSWORD
+     TDHZGBB, ending (bar blank first, BONK! text), credits pages, A -> THE END (car + words, the
+     crash's pile), title; SUPER with FUN -> PASSWORD BLDFMTZ -> challenge select FUN; CRAZY again
+     (no unlock) -> the ending at once; Penelope in French -> her car, French text. arcade_check,
+     champ, pause_quit pass (ROM 0efdebff2f76). Not checked: the music (no audio dump), the GB's
+     white / fade timings frame by frame (white ~16 frames before the ending, cut to THE END).
+   - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
    - Shortcuts: no GB messages (TURBO...) nor sounds, no protection blinking,
