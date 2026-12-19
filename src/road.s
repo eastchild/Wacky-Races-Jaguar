@@ -5,7 +5,7 @@
 ; player's lateral in GB units (-+$28 * 88 / EDGE, GB C1E6). Effects (GB 01:5137 handlers): 1 W and
 ; 2 pyramid with the Ant Hill Mob (GB racer id 5): the object disappears (BLANK type) and, with no
 ; item, the roulette starts; 2 pyramid, 3 parked vehicle: explosion = Burnout's crash ($d4b6, speed
-; test skipped as the GB's 0:0e75); 4 bushes, 7/8 bridge posts: speed 0. Nothing during a crash
+; test skipped as the GB's 0:0e75; the pyramid vanishes for everyone); 4 bushes, 7/8 bridge posts: speed 0. Nothing during a crash
 ; (+$6e); 2-4, 7, 8 nothing under a shield. New lap: hidden objects back.
 ; Items (GB 01:53fc roulette, 01:545d uses): ROUL = C1F1 (1..127 rolling: icon HELD = ITEMS[GB id]
 ; [RIDX], RIDX + 1 every 16 frames; $80 = ready), fire (FIRECOL pad column, bit 1, new press) uses
@@ -677,9 +677,9 @@ hit:	cmpi.b	#5,2(a0)		; CHECK POINT (GB 01:5275, on passing): TIME +65, at most 
 	move.w	#99,TLEFT
 	rts
 .c:	tst.w	CRASH
-	bne.s	.no
+	bne	.no
 	tst.w	JT			; in the air: no contact (GB: every handler but 5 / 6)
-	bne.s	.no
+	bne	.no
 	move.l	XLAT,d2
 	neg.l	d2			; ours: Right = -, GB: Right = +
 	asr.l	#8,d2
@@ -694,20 +694,24 @@ hit:	cmpi.b	#5,2(a0)		; CHECK POINT (GB 01:5275, on passing): TIME +65, at most 
 	move.b	7(a0),d3		; half-width
 	cmp.w	d3,d2
 	bge.s	.no
-	bsr.s	gbid
+	bsr	gbid
 	move.b	2(a0),d0
 	cmpi.b	#1,d0
 	beq	bonus
 	cmpi.b	#9,d0			; the ramp works under a shield too (GB 01:538e)
 	beq	ramp
-	tst.w	SHIELD
-	bne.s	.no
 	cmpi.b	#2,d0
-	bne.s	.veh
+	bne.s	.sh
+	bsr	find			; the pyramid / rock vanishes on contact, shield or not (GB 01:51dd)
+	move.b	#BLANK,2(a2)
 	cmpi.w	#5,d4
 	beq	bonus
+	tst.w	SHIELD
+	bne.s	.no
 	bra.s	boom
-.veh:	cmpi.b	#3,d0
+.sh:	tst.w	SHIELD
+	bne.s	.no
+	cmpi.b	#3,d0
 	beq.s	boom
 	move.w	#$107,SFXQ		; GB effect 7 (01:5271 / 5342 / 538a)
 	move.w	#$f0,HURT		; the portrait (GB C52F $78: 01:526c / 533d / 5385)

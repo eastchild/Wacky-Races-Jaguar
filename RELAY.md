@@ -1274,6 +1274,16 @@ Next steps (user's list 2026-11-29, in this order):
      only $ac differs (the others' 3 faces differ clearly); and last = the hit face (a hit while last
      only shakes), as the GB. VJ captures: TIME TRIAL face 0, start face 2, 7th face 1, all drawn.
      ROM c76aefa70ff1, arcade_check + champ + pause_quit pass.
+   - ROCK / PYRAMID VANISHES ON CONTACT (2026-12-19, user: "Nevada: the rock in place of the W
+     gives a bonus"). Not a bug: they played the Ant Hill Mob, and GB 01:51ed gives kind 2 (the
+     rock / ball pyramid) as a W to GB racer id 5 only, everyone else explodes (road.s did the
+     same; VJ check with Slag: the rock explodes). Real gap found and fixed: GB 01:51dd removes
+     the object on contact BEFORE the racer / shield tests, so it vanishes for everyone, shield or
+     not; road.s `hit` now blanks kind 2 (find + BLANK) before them (3 branches made long: out of
+     range). Verified in Virtual Jaguar (CHAMPIONSHIP first race = slot 6, table 33, car held at
+     GB x -48, GDB poll of the objects file): the rock at 2116 (type 98) -> BLANK 158 at the
+     contact, crash 427 as before. Shield case not run (same code path). arcade_check passes,
+     ROM 7ac187720c03.
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
