@@ -144,7 +144,7 @@ Done and verified in JagMCP (not on a real console):
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
   and the items by a real pickup + fire (W / ghost, also against the rival: GB CONTACTS); (4) menu
   leftovers: challenge select slide animation, Options PASSWORD; (5) the portrait's second face
-  (C52F hurt face, NOT ported), 2 players. Open: the "white screen" the user still sees (which one
+  (C52F hurt face: DONE 2026-12-19, "GB PORTRAIT FACES"), 2 players. Open: the "white screen" the user still sees (which one
   is not known: ask the user; VJ's before the start wipe is the GB's ~45 frames). BigPEmu: dropped by
   the user ("oublie BigPEmu"); test in Virtual Jaguar + JagMCP (JagMCP hangs in the first menu's
   unpack: its GPU bus-read stall, see CARD JINGLE MUTED AT ITS END).
@@ -330,8 +330,8 @@ Next steps (user's list 2026-11-29, in this order):
    14000): PRO start 89, -20 in 20 s, +65 after a lap, POS 4/7, 112-150 km/h, ring dot moving
    with the race, HUD bright on night tracks (CLUT rewritten every frame), next course of the
    challenge restarts TIME and the ring.
-   Shortcuts: TIME 0 does not end the race, BONUS stays 00, laps = Burnout's 4 (GB 3), portrait
-   not animated (GB swaps two faces at times), 2P HUD untouched. Not checked: the other racers'
+   Shortcuts: TIME 0 does not end the race, BONUS stays 00, laps = Burnout's 4 (GB 3), 2P HUD
+   untouched (the portrait's faces: done 2026-12-19, "GB PORTRAIT FACES"). Not checked: the other racers'
    portraits and the mph unit on screen; a list full of objects (the SCBM needs its 32-byte
    aligned slot, only seen aligned).
 7. GB gameplay: bonus pyramids, per-racer items/gadgets, race events (jumps, holes, logs,
@@ -1249,6 +1249,31 @@ Next steps (user's list 2026-11-29, in this order):
      TIME OVER fall + land: each its stream, in order. arcade_check (3 modes), pause_quit pass (ROM
      2cbf4b082c9a). arcade_check champ: its warp to the line is now repeated until it holds (written once,
      it was lost 4 runs out of 5: a GDB write during the race's own position update).
+   - GB PORTRAIT FACES (2026-12-19, user: "attaque les portraits"; validated: "Portraits OK", committed). GB 2e:70c2 (the HUD, every other
+     frame): C52F (hit) > 0: -1, face $b8, shaken (OAM x + 1) while C52F >= $58 and its bit 1 (4
+     frames of 8, 64 frames); else ENDURANCE (C1C4 3) 1st: $a0; place C52B = C52C (racers: 8,
+     ENDURANCE the ones left): $b8 (last); < 4: $a0; else $ac. TIME TRIAL: C52B 1 ($a0). C52F = $78
+     at every explosion (0:0e71, 01:4488, 51fe; 0e75 itself not), the bomb stun (0:0e5a, each frame
+     in its window), the player's bounces (bushes / posts 01:526c / 533d / 5385, a racer 01:5d95).
+     PyBoy (ARCADE): last $b8 at the start, 7th $ac, hits 238 frames. Faces = tiles base + 2i
+     (sprite i: row i / 3, column i % 3). tools/gbhud.py faces(): 3 faces per racer (C52B forced by a
+     hook at 2e:70c2, 600 frames in the race), palette 5 sampled with each: same colours as the old
+     portrait (= face $b8, unchanged), the rest of hud.json unchanged. 40_hud.py FACES (8 x 3 x 6
+     tiles), SLIST without the portrait; hud.s face (FACEV SIG+22; HURT RVARS+170 = C52F x 2,
+     counted down there, not while paused; the area x 14-39 rows 0-30 cleared); road.s HURT = $f0
+     at boom, the stun, bushes / posts, the player's bounce (cleared before the line). Verified in
+     Virtual Jaguar (GDB poll): ARCADE last -> face 2, 7th -> 1, hits -> 2 shaken every 4 frames
+     to HURT $b0 then 2 to 0; TIME TRIAL face 0 (hit: 2). Not seen: ENDURANCE (its 1st / last
+     rule), face 0 in a race (places 1-3). arcade_check (3 modes), pause_quit pass (ROM d8c43c92b77f).
+     Then (user: "les portraits ne changent pas et lorsqu'ils vibrent, ils clignotent"): face cleared
+     x 14-39 before drawing; hud runs in the VBlank chain after music.s and road.s, while the OP may
+     already show the HUD's top lines: the blank area showed (a blink every 4 frames while shaken).
+     Now the tiles are drawn over the old face, then only the column left over is cleared (x 14
+     shaken, else 38). GDB: after a shake the bitmap is the still face's again (same hash). "Do not
+     change": the GB's own faces of racer 0 (Slag Brothers' boulder): $a0 and $b8 nearly the same,
+     only $ac differs (the others' 3 faces differ clearly); and last = the hit face (a hit while last
+     only shakes), as the GB. VJ captures: TIME TRIAL face 0, start face 2, 7th face 1, all drawn.
+     ROM c76aefa70ff1, arcade_check + champ + pause_quit pass.
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
@@ -1617,8 +1642,8 @@ Next steps (user's list 2026-11-29, in this order):
      C526: +1 bomb (31:5764 -> 1b:7131) = C525 $70 (01:4116: effect 9 every 16 frames, pad
      Left / Right forced by bit 5 = 32 frames; nothing for C1C3 = 4 or under C1F3 / C1F4), -1
      oil slick (31:5785 -> 1b:70d5) = explosion 0:0e75 (C1F4: just gone). Also: stunned + off
-     the road = explosion (01:4480), C52F $78 = the portrait's hurt face (bank $2e 70c2): NOT
-     ported (no portrait reactions in the port at all). Variant images 31:57a6 / 57c7 when FF97
+     the road = explosion (01:4480), C52F $78 = the portrait's hurt face (bank $2e 70c2):
+     ported 2026-12-19 ("GB PORTRAIT FACES"). Variant images 31:57a6 / 57c7 when FF97
      = 1 / $ff (course scenes: Michigan / New York; other modes' values disagree): NOT used.
      PORT (road.s eshot, after items; ESK ESP EX EAIM ECD STUN = VARS+84..+92, +116, cleared /
      ECD set (ecd) before the line): the rival = the nearest of racers 1-6 ahead; window 48-112

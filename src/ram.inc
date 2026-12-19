@@ -34,6 +34,7 @@ MSFXV	equ	$146700			; 20 bytes: music.s's menu effect playing (as SFXV)
 MSFXQ	equ	$146714			; .w menu effect to play: $100 + GB bank $21 effect id (gbmenu, music.s clears it)
 JING	equ	RMV+44			; .w race jingle to play (GB bank $20 song; road.s, music.s clears it)
 SFXQ	equ	RMV+50			; .w race effect to play: $100 + GB effect id (road.s, music.s clears it)
+HURT	equ	RVARS+170		; .w road.s: the player hit (GB C52F $78 x 2: frames, hud.s face counts it down)
 SFXV	equ	RVARS+96		; 20 bytes: music.s's effect playing (.l stream, 4 x .l channels)
 SHKIND	equ	RVARS+120		; .w road.s: the shield's item while SHIELD runs: 11 W, 12 ghost
 BOLTV	equ	RVARS+122		; .w road.s: the lightning's bolt (GB 01:469a value: - small, + big;

@@ -91,7 +91,7 @@ written by Claude Code, directed and play-tested by a human.
   Max are locked at first (silhouettes, a text saying which CRAZY CUP win unlocks them; they
   cannot be chosen until unlocked: see the podium below).
 - Arcade chains its challenge's 3 courses. The race HUD is the Game Boy's (`tools/gbhud.py`,
-  `patches/40_hud.py`, `src/hud.s`): portrait, BONUS, LAP ring (race progress), POS, TIME
+  `patches/40_hud.py`, `src/hud.s`): portrait (its face by the place, shaken when hit), BONUS, LAP ring (race progress), POS, TIME
   countdown (Game Boy start values per course and difficulty, +65 s per lap) and speed in km/h
   or mph.
 - Road objects (`patches/20_tracks.py`, `patches/50_road.py`, `src/road.s`): the Game Boy's W
@@ -308,7 +308,8 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   et Red Max sont verrouillés au départ (silhouettes, un texte dit quelle victoire à la CRAZY CUP
   les débloque ; on ne peut pas les choisir avant : voir le podium plus bas).
 - L'Arcade enchaîne les 3 courses du défi. Le HUD de course est celui du Game Boy
-  (`tools/gbhud.py`, `patches/40_hud.py`, `src/hud.s`) : portrait, BONUS, anneau LAP
+  (`tools/gbhud.py`, `patches/40_hud.py`, `src/hud.s`) : portrait (son visage selon la place,
+  secoué quand on est touché), BONUS, anneau LAP
   (progression de la course), POS, compte à rebours TIME (valeurs de départ du Game Boy par
   circuit et difficulté, +65 s par tour) et vitesse en km/h ou mph.
 - Objets sur la route (`patches/20_tracks.py`, `patches/50_road.py`, `src/road.s`) : les bonus W,

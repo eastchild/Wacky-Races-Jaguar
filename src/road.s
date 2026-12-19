@@ -122,7 +122,7 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	lsr.l	#5,d1			; player's entry
 	addq.w	#HLEAD,d1		; + the GB's contact lead (objects reached HLEAD entries before e)
 	tst.w	LAP
-	bpl.s	.run
+	bpl	.run
 	tst.w	RESULT			; the race left (racers reset): TOUT kept (hud.s: the wipe, white)
 	bne.s	.skip
 	lea	HELD,a1			; before the line: items off, missile entry back to the file's start, no jump
@@ -142,6 +142,7 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	clr.w	FEND
 	clr.l	ESK			; and EAIM
 	clr.w	STUN
+	clr.w	HURT
 	clr.l	RB			; and PB
 	clr.l	PBI			; and RH
 	bsr	ecd
@@ -709,12 +710,14 @@ hit:	cmpi.b	#5,2(a0)		; CHECK POINT (GB 01:5275, on passing): TIME +65, at most 
 .veh:	cmpi.b	#3,d0
 	beq.s	boom
 	move.w	#$107,SFXQ		; GB effect 7 (01:5271 / 5342 / 538a)
+	move.w	#$f0,HURT		; the portrait (GB C52F $78: 01:526c / 533d / 5385)
 	clr.l	SPEED			; bushes, bridge posts
 .no:	rts
 
 ; boom: the GB explosion (0:0e75: the car stopped at once) = Burnout's crash $d4b6, its GB crash
 ; sequence and timer (10_cars.py xcrash: explosion, wreck, hidden)
 boom:	move.w	#$10c,SFXQ		; GB effect $0c (0:0ea6)
+	move.w	#$f0,HURT		; the portrait (GB C52F $78 after it: 0:0e71, 01:4488, 51fe)
 	movem.l	d0-d7/a0-a6,-(sp)	; (surf keeps registers across it)
 	lea	R0,a0
 	jsr	$d4b6
@@ -920,7 +923,7 @@ eshot:	tst.w	STUN
 	bne.s	.fl
 	move.w	#$109,SFXQ		; GB effect 9 (01:4126)
 .fl:	tst.w	ESK
-	beq.s	.cd
+	beq	.cd
 	move.l	ESP,d0
 	sub.l	DIST,d0			; the shot's distance ahead
 	bmi.s	.gone			; passed (GB C523 >= $78)
@@ -946,6 +949,7 @@ eshot:	tst.w	STUN
 	cmpi.w	#4,d4
 	beq.s	.cd
 	move.w	#$70,STUN		; (again each frame in the window, as the GB's)
+	move.w	#$f0,HURT		; (GB C52F $78: 0:0e5a)
 	bra.s	.cd
 .bm:	clr.w	ESK
 	bsr	boom
@@ -1143,6 +1147,7 @@ bump:	tst.w	$6e4c0
 	tst.w	SHIELD
 	bne.s	.sv			; (only W's left here)
 	move.w	d6,PB
+	move.w	#$f0,HURT		; the portrait (GB C52F $78: 01:5d95)
 	clr.w	PBI
 	clr.l	SPEED
 	clr.w	STUN			; (GB C525)

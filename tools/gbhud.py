@@ -2,7 +2,8 @@
 from the race states of gbrace.py (racer N = build/gb_race[_N].state): OBJ palettes 5 (portrait, per
 racer), 6 (ring, POS, TIME, speed) and 7 (BONUS), and the tiles (2 bits per pixel) of each element.
 Measured (PyBoy, OAM): BONUS label bank1 d4 d6 d8 at (69,-6), BONUS value bank0 00 02 at (71,12),
-portrait bank1 (6 tiles) at x 14/22/30, y -1/15, LAP ring bank1 c4..d2 (4x2 tiles at (120,0)),
+portrait bank1 (6 tiles: 3 faces, sprite i = row i // 3, column i % 3, tile base + 2i: 2e:70c2) at x
+14/22/30, y -1/15, LAP ring bank1 c4..d2 (4x2 tiles at (120,0)),
 POS bank0 38+4(n-1) / 3a+4(n-1) at (4,31) / (12,31) ("n" / "/n"), LAST bank1 f6 f8, FIRST fa fc,
 BONUS value = item icon bank0 4n 4n+2 (n = C529, 0 = "00"), TIME bank0 58+4d (tens, x 33) / 5a+4d (units, x 41) at y 31, speed bank1 da+2d at x 112/120/128,
 y 32, then Km/h ee f0 (Mph f2 f4) at (140,32). The ring's dot is the RACE progress: 40 frames over
@@ -82,6 +83,35 @@ def tt(hud):
     p.stop(False)
 
 
+FACES = ((1, 0xa0), (5, 0xac), (8, 0xb8))  # place C52B shown -> face: 1-3, 4+, last / hurt (2e:70c2)
+
+
+def faces(racer):
+    """-> the racer's 3 faces, 6 x (x, y, colours) each: each one shown in the race (A held 600
+    frames: 2e:70c2 runs from the start; C52B = the place, C52F = 0 there, by a hook), palette 5
+    sampled with each."""
+    p, por, pal, st = start(racer), [], {}, {}
+
+    def force(_):
+        if 'place' in st:
+            p.memory[0xC52B], p.memory[0xC52F] = st['place'], 0
+    p.hook_register(0x2e, 0x70c2, force, None)
+    p.tick(600, False)
+    for place, t0 in FACES:
+        st['place'] = place
+        p.tick(6, True)
+        o = [p.memory[a] for a in range(0xFE00, 0xFEA0)]
+        s = sorted((o[4 * e] - 16, o[4 * e + 1] - 8, o[4 * e + 2]) for e in range(40)
+                   if o[4 * e + 3] & 0x0f == 0x0d and 0 < o[4 * e] < 64)
+        assert [t for y, x, t in s] == [t0 + 2 * i for i in range(6)], (racer, place, s)
+        assert [(x, y) for y, x, t in s] == [(14 + 8 * (i % 3), -1 + 16 * (i // 3)) for i in range(6)], s
+        por.append(s)
+        pal.update(row_pal(p, 5))
+    out = [[[x, y, rgb(tile(p, 1, t), y, pal)] for y, x, t in s] for s in por]
+    p.stop(False)
+    return out
+
+
 def start(racer):
     p = gbrace.boot()
     p.load_state(open(gbrace.state_path(racer), 'rb'))
@@ -94,14 +124,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     hud = dict(portrait=[])
     for r in range(8):  # the 8 GB racers (portrait by GB car, $214e)
-        p = start(r)
-        o = [p.memory[a] for a in range(0xFE00, 0xFEA0)]
-        por = sorted((o[4 * e] - 16, o[4 * e + 1] - 8, o[4 * e + 2]) for e in range(40)
-                     if o[4 * e + 3] & 0x0f == 0x0d and 0 < o[4 * e] < 64)
-        assert len(por) == 6, por
-        p5 = row_pal(p, 5)
-        hud['portrait'].append([[x, y, rgb(tile(p, 1, t), y, p5)] for y, x, t in por])
+        hud['portrait'].append(faces(r))
         if r == 0:
+            p = start(r)
             p6, p7 = row_pal(p, 6), row_pal(p, 7)
             hud['bonus'] = [[69 + 8 * i, -6, rgb(tile(p, 1, 0xd4 + 2 * i), -6, p7)] for i in range(3)] +                            [[71 + 8 * i, 12, rgb(tile(p, 0, 2 * i), 12, p7)] for i in range(2)]
             # BONUS value = the held item's icon (C529 n: bank0 4n, 4n+2; n = 0: "00"), at (71,12) (79,12)
@@ -124,7 +149,7 @@ def main():
                 p.tick(1, False)
             assert len(ring) == NRING, len(ring)
             hud['ring'] = ring
-        p.stop(False)
+            p.stop(False)
     tt(hud)
     json.dump(hud, open(os.path.join(OUT, 'hud.json'), 'w'))
     preview(hud)
@@ -138,7 +163,7 @@ def preview(hud):
         for i, c in enumerate(px):
             if c and 0 <= y + i // 8 < 48:
                 im.putpixel((x + i % 8, y + i // 8), tuple(c))
-    for x, y, px in hud['bonus'] + hud['portrait'][0]:
+    for x, y, px in hud['bonus'] + hud['portrait'][0][2]:  # last place
         put(x, y, px)
     for (x, y), px in zip(RING, hud['ring'][0]):
         put(x, y, px)

@@ -173,8 +173,8 @@ def apply(mods):
     shared = sorted({tuple(c) for t in stiles for c in t if c})
     cmap = {c: HUD0 + i for i, c in enumerate(shared)}
     pals, ports = b'', []
-    for por in h['portrait']:
-        own = sorted({tuple(c) for x, y, t in por for c in t if c} - set(shared))
+    for por in h['portrait']:  # the racer's 3 faces (hud.s face)
+        own = sorted({tuple(c) for f in por for x, y, t in f for c in t if c} - set(shared))
         cols = shared + own
         assert len(cols) <= ICON - HUD0, len(cols)
         pals += struct.pack('>15H', *(rgb16(c) for c in [(0, 0, 0)] * (HUD0 - 241) + cols + [(0, 0, 0)] * (15 - HUD0 + 241 - len(cols))))
@@ -203,11 +203,12 @@ def apply(mods):
         own += [(0, 0, 0)] * (2 - len(own))
         icols += own
         itiles += [tile(px, {**cmap, own[0]: ICON, own[1]: ICON + 1}) for px in it]
-    slist = []
+    slist, faces = [], []
     for r, por in enumerate(h['portrait']):
-        face = [(tile(px, ports[r]), x, y) for x, y, px in por]
+        for f in por:  # 6 tiles at x 14 + 8 (i % 3), y -1 + 16 (i // 3) (tools/gbhud.py asserts it)
+            faces += [tile(px, ports[r]) for x, y, px in f]
         for u in range(2):
-            recs = bonus + face + [(unit[u][0], 140, 32), (unit[u][1], 148, 32)]
+            recs = bonus + [(unit[u][0], 140, 32), (unit[u][1], 148, 32)]
             slist.append(cart(struct.pack('>H', len(recs)) + b''.join(struct.pack('>Ihh', *t) for t in recs)))
     posn, poss = [tile(px) for px in h['posn']], [tile(px) for px in h['poss']]
     first, last = [tile(px) for px in h['first']], [tile(px) for px in h['last']]
@@ -215,7 +216,7 @@ def apply(mods):
     p0 = (HB >> 3) << 43 | (STOP >> 3) << 24 | 48 << 14 | YPOS << 3 | 1  # scaled bitmap, 48 rows
     p1 = XPOS | 3 << 12 | 1 << 15 | 20 << 18 | 20 << 28 | 1 << 47  # 8 bpp, 20 phrases, transparent
     p2 = HS | VS << 8 | VS << 16
-    syms = dict(OBJ=cart(struct.pack('>QQQ', p0, p1, p2)), PALS=cart(pals), SLIST=longs(slist),
+    syms = dict(OBJ=cart(struct.pack('>QQQ', p0, p1, p2)), PALS=cart(pals), SLIST=longs(slist), FACES=longs(faces),
                 POSTAB=longs(postab), NTAB=longs(posn), STAB=longs(poss), TENS=longs([tile(px) for px in h['tens']]),
                 UNITS=longs([tile(px) for px in h['units']]), SPD=longs([tile(px) for px in h['speed']]),
                 TTDIG=longs([tile(px) for px in h['ttdig']]), TTCOL=tile(h['colon'][0]),

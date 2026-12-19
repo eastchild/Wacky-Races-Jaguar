@@ -2,9 +2,9 @@
 ; each race OP list with its HUD bitmap (template at ($6d3fc), 16 bytes); patched to copy SRC (24
 ; bytes: one scaled 8 bpp bitmap at the menus' scale, GB 160x48, 0 = transparent, colours = CLUT
 ; 241-255, LINK = STOP) instead. hud runs every frame (jmp from the start of the 68000 HUD update
-; $c268): SRC, the colours, and the bitmap: static part (BONUS, portrait, unit) when the racer/unit
-; changes, POS, TIME, speed and the LAP ring (race progress) when they change. Symbols from
-; 40_hud.py: OBJ OBJ3 WOT WOF WXFULL WOBJ WB WBIT WBLEN WIPET PALS SLIST POSTAB NTAB STAB TENS UNITS SPD RINGTAB TSTART KMHK ITEMT ICOLS TTDIG TTCOL, WIPES NST, countdown: CDIMG
+; $c268): SRC, the colours, and the bitmap: static part (BONUS, unit) when the racer/unit changes,
+; the portrait's face, POS, TIME, speed and the LAP ring (race progress) when they change. Symbols from
+; 40_hud.py: OBJ OBJ3 WOT WOF WXFULL WOBJ WB WBIT WBLEN WIPET PALS SLIST FACES POSTAB NTAB STAB TENS UNITS SPD RINGTAB TSTART KMHK ITEMT ICOLS TTDIG TTCOL, WIPES NST, countdown: CDIMG
 ; CDSEQ NCD CDGO OBJ2 CDOT CDB CDOBJ CDW CDH, lightning: BIMG BLEN BOT BCOL, place at the line: PIMG PLEN
 ; POT POTW.
 	.68000
@@ -118,6 +118,7 @@ RINGV	equ	SIG+10
 LSEC	equ	SIG+14			; race clock seconds counted
 LLAP	equ	SIG+16			; player's laps counted
 ITEMV	equ	SIG+18			; item icon shown
+FACEV	equ	SIG+22			; portrait shown: face | shaken << 8
 CDV	equ	SIG+28			; countdown image in CDB (-1 none)
 LAP	equ	RBASE+$66		; player (racer 0; RBASE: 90_racers.py) +$66: lap, -1 before the line, then 0..
 DIST	equ	RBASE+$24		; +$24: distance in the lap (lap length $20c4)
@@ -266,7 +267,8 @@ update:	move.w	$214e.w,d0		; this racer's colours (Burnout loads entries 241-255
 	beq.s	.dyn
 	move.l	d0,SIG
 	bsr	static
-.dyn:	bsr	item
+.dyn:	bsr	face
+	bsr	item
 	tst.w	$2152.w			; TIME TRIAL: its clock, no POS / TIME (GB)
 	bne.s	.ps
 	bsr	ttime
@@ -285,6 +287,7 @@ static:	lea	HB,a0
 	dbra	d1,.cl
 	moveq	#-1,d0
 	move.w	d0,ITEMV
+	move.w	d0,FACEV
 	move.l	d0,POSV
 	move.l	d0,SPDV
 	move.w	$214e.w,d0
@@ -301,6 +304,84 @@ static:	lea	HB,a0
 	bsr	tile
 	dbra	d3,.t
 	rts
+
+; the portrait (GB 2e:70c2, every other frame there): face 0 places 1-3 (ENDURANCE: 1st only; TIME
+; TRIAL: alone, 1st), 1 4th and below, 2 the last (of LEFT in ENDURANCE) or hit (HURT, road.s: 240
+; frames, the first 64 shaken 1 px right 4 frames of 8). FACES: per racer 3 faces x 6 tiles, tile i
+; at x 14 + 8 (i % 3), y -1 + 16 (i / 3), drawn over the old face (opaque tiles), then the shake's
+; column left over cleared (x 14 shaken, else 38; rows 0-30): no blank frame (hud runs while the OP
+; may show the HUD's lines: clearing the whole area first made it blink, user 2026-12-19).
+face:	moveq	#0,d2			; shaken
+	move.w	HURT,d1
+	beq.s	.pl
+	tst.w	$c1ab0			; paused: it waits (as the GB)
+	bne.s	.h
+	subq.w	#1,HURT
+.h:	moveq	#2,d0
+	cmp.w	#$b0,d1			; GB C52F >= $58, its bit 1
+	bcs.s	.dr
+	btst	#2,d1
+	beq.s	.dr
+	moveq	#1,d2
+	bra.s	.dr
+.pl:	moveq	#0,d0
+	move.w	$2152.w,d1
+	beq.s	.dr
+	moveq	#8,d4			; the racers
+	move.w	$6e4c2,d3		; the place
+	cmp.w	#2,d1
+	bne.s	.ls
+	move.w	LEFT,d4
+	move.w	EPOS,d3			; ENDURANCE: among the racers left (before the line: the last)
+	bne.s	.e1
+	move.w	d4,d3
+.e1:	cmp.w	#1,d3
+	beq.s	.dr
+.ls:	moveq	#2,d0
+	cmp.w	d4,d3
+	beq.s	.dr
+	moveq	#0,d0
+	cmp.w	#4,d3
+	bcs.s	.dr
+	moveq	#1,d0
+.dr:	move.w	d2,d1
+	lsl.w	#8,d1
+	or.w	d0,d1
+	cmp.w	FACEV,d1
+	beq.s	.nx
+	move.w	d1,FACEV
+	move.w	d2,-(sp)
+	move.w	$214e.w,d1
+	mulu	#3,d1
+	add.w	d0,d1
+	mulu	#24,d1
+	lea	FACES,a3
+	adda.w	d1,a3
+	moveq	#14,d4
+	add.w	d2,d4			; x
+	moveq	#-1,d5			; y
+	moveq	#2,d6			; columns left in the row
+	moveq	#5,d3
+.t:	movea.l	(a3)+,a1
+	move.w	d4,d0
+	move.w	d5,d1
+	bsr	tile
+	addq.w	#8,d4
+	subq.w	#1,d6
+	bpl.s	.n
+	moveq	#2,d6
+	sub.w	#24,d4
+	add.w	#16,d5
+.n:	dbra	d3,.t
+	lea	HB+38,a0		; not shaken: the column right of the face
+	tst.w	(sp)+
+	beq.s	.cc
+	lea	HB+14,a0		; shaken: the one left of it
+.cc:	moveq	#30,d1
+.cl:	clr.b	(a0)
+	lea	160(a0),a0
+	dbra	d1,.cl
+.nx:	rts
 
 pos:	cmp.w	#2,$2152.w
 	beq.s	.en
