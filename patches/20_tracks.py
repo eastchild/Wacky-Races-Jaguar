@@ -48,7 +48,8 @@ ASSETS = [0, 6, 7, 3, 4, 5, 6, 7, X9]
 COURSES = [0, 1, 2, 3, 4, 5, 6, 7, 8]  # GB course of each slot (tools/gbtracks.py NAMES)
 STEP = 0.85  # Burnout entries per GB step (the longest course must fit 22848 entries)
 GAIN = 14 / 60  # Burnout curvature per GB profile unit (GB peak 60 -> 14, Burnout peaks 6-18)
-GBROM = os.path.join(ROOT, '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
+import gbrace
+GBROM = gbrace.ROM
 # GB objects (ROM streams, placed by segment byte 2) replace Burnout's
 GFX, GFX_END = 0xa3960, 0xacc60  # per-track file (entry +24): descriptors, OP templates, bitmaps
 # GB panorama as the horizon (8 bpp, 1280 px = 360 degrees, bottom on the road horizon): its 94

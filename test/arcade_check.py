@@ -1,4 +1,4 @@
-"""arcade_check.py [ROM] [champ]: automated check of build/wacky.j64 in Virtual Jaguar (headless, Neuro pad, GDB
+"""arcade_check.py [ROM] [champ|race2]: automated check of build/wacky.j64 in Virtual Jaguar (headless, Neuro pad, GDB
 RAM). Cold boot -> ARCADE FUN Arkansas (test/vj_script.py), B held, the car kept centred. Checks: the
 GB countdown ran to its end (hud.s CDF = NCD); after a projectile shot (started in RAM as road.s use
 does, early in the race), the first centred W is hidden when the car takes it, and not the object
@@ -18,6 +18,7 @@ from vj_gdb import pkt
 ROOT = os.path.join(HERE, '..')
 VJ = r'D:\source_codes\VirtualJaguar\virtualjaguar.exe'
 NEURO, GDB, NCD, SLOT = 47960, 47961, 214, 9  # SLOT: ARCADE Arkansas = slot 0 + 9 (road.s sidx)
+# ports + 2 (champ) / + 4 (race2): the 3 modes can run at once (one port pair each emulator)
 SLOT2 = 3 + 9  # ARCADE's 2nd course: Missouri (tools/gbtracks.py ARCADE)
 
 
@@ -25,23 +26,24 @@ def main():
     champ, race2 = 'champ' in sys.argv[1:], 'race2' in sys.argv[1:]
     rom = next((a for a in sys.argv[1:] if a not in ('champ', 'race2')), os.path.join(ROOT, 'build', 'wacky.j64'))
     need = ('result', 'points') if champ else ('objs',) if race2 else ('countdown', 'W', 'result')
+    off = 2 * champ + 4 * race2
     road = json.load(open(os.path.join(ROOT, 'build', 'road.json')))
     w = next(r for r in sorted(road['roads'][SLOT]) if r[1] == 1 and r[2] == 0 and r[0] > 300)  # (e, kind, x, half, off, type)
     recipe = os.path.join(tempfile.mkdtemp(), 'arcade.json')
     subprocess.run([sys.executable, os.path.join(HERE, 'vj_script.py'), recipe,
                     'b:1000,:2068,a:4,:300,a:4,:200,b:3000' if race2 else 'b:6000'] + ['champ'] * champ, check=True, capture_output=True)
-    neuro = subprocess.Popen([sys.executable, os.path.join(HERE, 'vj_neuro.py'), str(NEURO), recipe],
+    neuro = subprocess.Popen([sys.executable, os.path.join(HERE, 'vj_neuro.py'), str(NEURO + off), recipe],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
-    vj = subprocess.Popen([VJ, '--headless', '--frames', '12000', '--neuro', 'ws://127.0.0.1:%d' % NEURO,
-                           '--option', 'virtualjaguar_gdb_stub=enabled', '--option', 'virtualjaguar_gdb_port=%d' % GDB, rom],
+    vj = subprocess.Popen([VJ, '--headless', '--frames', '12000', '--neuro', 'ws://127.0.0.1:%d' % (NEURO + off),
+                           '--option', 'virtualjaguar_gdb_stub=enabled', '--option', 'virtualjaguar_gdb_port=%d' % (GDB + off), rom],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ok = {}
     try:
         t0 = time.time()
         while True:
             try:
-                s = socket.create_connection(('127.0.0.1', GDB))
+                s = socket.create_connection(('127.0.0.1', GDB + off))
                 break
             except OSError:
                 assert time.time() - t0 < 60, 'no GDB stub'

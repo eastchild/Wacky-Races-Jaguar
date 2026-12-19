@@ -8,7 +8,8 @@ RACE = 0x99e4b0
 XCLUT = 0x252d0 + 4  # 10_cars.py's area start (its code) + 4: bra.w xclut (src/carpal.s)
 HCRASH = 0x252d0 + 8  # + 8: bra.w hcrash
 FIRECOL = 0x81fe  # fire = A (pad column $f14000, bit 1 active low); B accelerates, C brakes (user 2026-12-13)
-GBROM = os.path.join(ROOT, '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
+import gbrace
+GBROM = gbrace.ROM
 
 
 def finish(m):

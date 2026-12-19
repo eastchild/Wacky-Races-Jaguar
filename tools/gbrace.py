@@ -1,16 +1,19 @@
 """Run the GB game in PyBoy to the first race and save a state: gbrace.py [racer] [frames]
 racer = number of Right presses on the racer select screen (0 = default racer).
 -> build/gb_race[_N].state + build/gb_race[_N].png + build/gb_select_N.png"""
-import os, sys
-from pyboy import PyBoy
+import hashlib, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROM = os.path.join(HERE, '..', '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
+ROM = os.path.join(HERE, '..', '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')  # every tool and patch reads it here
+ROM_SHA1 = 'dba18064c886cebe4c4be80f941622f377adab98'
+if hashlib.sha1(open(ROM, 'rb').read()).hexdigest() != ROM_SHA1:
+    sys.exit('%s is not Wacky Races (Europe) (En,Fr,De,Es,It,Nl) (SHA-1 %s expected)' % (ROM, ROM_SHA1))
 BUILD = os.path.join(HERE, '..', 'build')
 STEP = 80  # frames between two Right presses on the racer select screen
 
 
 def boot():
+    from pyboy import PyBoy  # here: the patches import this module for ROM only
     p = PyBoy(ROM, window='null', sound_emulated=False)
     p.set_emulation_speed(0)
     return p

@@ -119,7 +119,6 @@ LSEC	equ	SIG+14			; race clock seconds counted
 LLAP	equ	SIG+16			; player's laps counted
 ITEMV	equ	SIG+18			; item icon shown
 CDV	equ	SIG+28			; countdown image in CDB (-1 none)
-STW	equ	SIG+30			; start wipe frame (>= NST: none; gbmenu's go clears it)
 LAP	equ	RBASE+$66		; player (racer 0; RBASE: 90_racers.py) +$66: lap, -1 before the line, then 0..
 DIST	equ	RBASE+$24		; +$24: distance in the lap (lap length $20c4)
 SPEED	equ	RBASE+$0c		; +$0c
@@ -174,7 +173,7 @@ hud:	movem.l	d0-d7/a0-a5,-(sp)
 ; RESULT before a race)
 lost:	tst.w	TOUT
 	bne.s	.e
-	cmp.w	#$ff,$2154.w
+	cmp.w	#$ff,RESULT.w
 	seq	d0
 	tst.b	d0
 .e:	rts
@@ -380,7 +379,7 @@ time:	move.l	CLOCK,d0
 	clr.w	LSEC
 	clr.w	LLAP
 	bra.s	.sh
-.run:	tst.w	$2154.w			; frozen after the line (GB)
+.run:	tst.w	RESULT.w			; frozen after the line (GB)
 	bne.s	.sh
 	divu	#100,d0
 .tl:	cmp.w	LSEC,d0
@@ -416,7 +415,7 @@ time:	move.l	CLOCK,d0
 ; TIME TRIAL clock (GB 2e:713a: C530:C531 counting up, MM:SS at x 4 12, colon 20, 28 36, y 31): GB
 ; seconds = 64 frames (road.s TTF: VBlanks since the start), at most 99:59; frozen at the line
 ; (RESULT set; road.s keeps TIMEV as the time)
-ttime:	tst.w	$2154.w
+ttime:	tst.w	RESULT.w
 	bne	.nx
 	move.l	TTF,d0
 	lsr.l	#6,d0
@@ -538,7 +537,7 @@ bolt:	cmp.w	#$100,CDV
 
 ; C set = the place's image shown: the line passed (road.s RESULT) in places 1-3, d0 = place - 1;
 ; never in TIME TRIAL ($2152 = 0: the GB shows none there)
-plc:	move.w	$2154.w,d0
+plc:	move.w	RESULT.w,d0
 	subq.w	#1,d0
 	tst.w	$2152.w			; (C clear)
 	beq.s	.e

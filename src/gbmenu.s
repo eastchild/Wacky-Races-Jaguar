@@ -165,18 +165,18 @@ gbmenu:	move.l	$100.w,SAVEISR
 .arc:	move.w	$214e.w,RACER
 	move.w	$2148.w,d1
 	move.w	d1,CHAL
-	tst.w	$2154.w			; quit by the pause menu (RESULT 0): no podium (TOP3 / RPOS are
+	tst.w	RESULT.w			; quit by the pause menu (RESULT 0): no podium (TOP3 / RPOS are
 	bne.s	.res			; another race's), the title, as CHAMPIONSHIP / TIME TRIAL
 	clr.w	$2146.w
 	bra	title
-.res:	move.w	$2154.w,d2		; GB rule: places 1-3 qualify (road.s RESULT; $ff = TIME out)
+.res:	move.w	RESULT.w,d2		; GB rule: places 1-3 qualify (road.s RESULT; $ff = TIME out)
 	subq.w	#1,d2
 	cmp.w	#3,d2
 	bcs.s	.qq
 	subq.w	#1,d0			; not qualified: podium "Try again?" (TIME OVER: the GB's sign), A =
 	move.w	d0,$2146.w		; this course again, B = quit
 	bsr.s	.slot
-	cmp.w	#$ff,$2154.w
+	cmp.w	#$ff,RESULT.w
 	bne.s	.pod
 	bsr	tover
 	bra.s	.ans
@@ -468,7 +468,7 @@ racer:	move.w	#2,MSONG.w
 ; the GB). Quit (pause, RESULT 0): the title.
 champ:	move.w	$214e.w,RACER
 	move.w	#2,MODE
-	tst.w	$2154.w
+	tst.w	RESULT.w
 	beq.s	.quit
 	lea	TOP3,a0			; points by place (the racers' order at the player's line)
 	lea	CHPTS(pc),a2
@@ -522,7 +522,7 @@ champ:	move.w	$214e.w,RACER
 ttend:	move.w	$214e.w,RACER
 	move.w	#3,MODE
 	move.w	$2052.w,TTC
-	tst.w	$2154.w
+	tst.w	RESULT.w
 	beq	title
 	bsr.s	gbpid
 	lea	TOP3,a0			; the player alone (GB id 8: an empty place)
@@ -592,7 +592,7 @@ stand:	lea	STAND,a2
 ; or quit -> retry (GB: "RETRY ? A=YES B=NO", the same course again)
 endur:	move.w	$214e.w,RACER
 	move.w	#1,MODE
-	cmp.w	#1,$2154.w
+	cmp.w	#1,RESULT.w
 	beq.s	.won
 	subq.w	#1,$214a.w
 	bsr.s	.slot
@@ -1438,7 +1438,7 @@ podwt:	bsr	waitpad
 ; the place's message (RPOS: 1-3, else "number" + the place)
 pplace:	move.w	RPOS,d0
 	subq.w	#1,d0
-	cmp.w	#$ff,$2154.w		; TIME out: "Too bad, ... number N" whatever the place
+	cmp.w	#$ff,RESULT.w		; TIME out: "Too bad, ... number N" whatever the place
 	beq.s	.lo
 	cmp.w	#3,d0
 	bls	ptext
@@ -1661,10 +1661,10 @@ pscroll: lea	120*160+520(a1),a4
 
 go:	clr.w	OBJON
 	move.w	#1,$2058.w		; GB: one pass of the course (Burnout laps)
-	move.w	#$7fff,$161e1a		; hud.s CDF: no countdown until the race's cdstart
-	clr.w	$161e1e			; hud.s STW: the GB's start wipe from the race's first frame
+	move.w	#$7fff,CDF		; hud.s: no countdown until the race's cdstart
+	clr.w	STW			; hud.s: the GB's start wipe from the race's first frame
 	move.w	#$ffff,$f00058		; BG white while the race loads (the GB's white before its wipe)
-	clr.w	$2154.w			; road.s RESULT
+	clr.w	RESULT.w		; road.s
 	move.w	MODE,d0			; $2152 = course set (20_tracks.py SETS, road.s): MSET[MODE]
 	lea	MSET(pc),a0
 	move.b	(a0,d0.w),d0

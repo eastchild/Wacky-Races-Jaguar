@@ -1183,7 +1183,7 @@ Next steps (user's list 2026-11-29, in this order):
      white / fade timings frame by frame (white ~16 frames before the ending, cut to THE END).
    - WHEELS AT FULL SPEED + MISSOURI'S 4th W (user 2026-12-19: "à pleine vitesse quand on ne tourne pas,
      on ne voit plus l'animation des roues"; "Missouri, arcade, 4 W mal alignés au lieu de 3"; fixed,
-     not committed). Wheels: Burnout's top-speed tuck ($95d2: straight, |lean| < 4, speed >= $a40 ->
+     validated by the user 2026-12-19, commit 7e6f96c). Wheels: Burnout's top-speed tuck ($95d2: straight, |lean| < 4, speed >= $a40 ->
      sequence $1a6c8 held on its first step) froze the car on one c0a image; the GB has no tuck:
      10_cars.py never starts it ($95e2 -> bra $9618). Polled: +$30 stays 0 up to speed 3600.
      4th W: in the challenge's 2nd+ race, a stale MDRAW = 1 of the previous race let mdraw move the
@@ -1202,6 +1202,25 @@ Next steps (user's list 2026-11-29, in this order):
      MDRAW is set before the line only when MOFF != 0 (the repair case): 1 state again. arcade_check,
      race2, champ, pause_quit pass (ROM c76f1b58ba38; champ dropped its GDB connection once out of 4
      runs: the emulator's stub, no check failed).
+   - AUDIT FIXES 2026-12-19 (user: "corrige les 5 points"; committed): (1) a fresh checkout's
+     build failed: build.py gb_assets never ran tools/gbsurface.py (build/gbsurface, 20_tracks.py)
+     nor tools/gbmenus.py (build/gbmenu, 30_menu.py), and gbmenus.py main() did not make the signs
+     (tt_signs, then signs: it reads sign_ttK, then tt_digits; run by hand before): both added (sentinels water8.png,
+     sign_ttd8.png). main()'s 2 ARCADE card runs (card0 FUN Arkansas 15 KM, card7 SUPER Nevada)
+     removed: they overwrote modes()'s TIME TRIAL cards, the ones the validated ROM shows (18 KM).
+     OPEN: the GB shows each mode's own distance (ARCADE Arkansas 15 KM, TIME TRIAL 18 KM: the
+     courses differ); the port has one card per course for every mode. (2) the GBC ROM: one path
+     (tools/gbrace.py ROM, SHA-1 checked as Burnout's; PyBoy imported in its boot() only: the
+     patches import it for ROM), the 7 copies (tools, patches) use it.
+     (3) gbmenu.s / hud.s: RESULT, CDF and STW (moved to ram.inc) instead of $2154 / $161e1a /
+     $161e1e. (4) tools/gbobjects.py: only the ROM readers 20_tracks.py uses (its PyBoy roadside
+     measurement, build/gbobj, unused since roadside() decodes the ROM: deleted). (5)
+     arcade_check.py: ports + 2 champ / + 4 race2 (the modes can run at once).
+     Verified: the ROM is unchanged (c76f1b58ba38: the regenerated cars, courses, scenery, menus and
+     signs are the same bytes); the 3 arcade_check modes pass at once; a build from the tracked files
+     only (empty build/, ~45 min) runs to its end and gives the same ROM but for one strip,
+     rs_text0_11 (Red Max locked, English: ~4 px of phase), as racer_scene's cache (shortcut) keeps
+     this tree's 2026-11-29 capture.
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).

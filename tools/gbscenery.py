@@ -17,7 +17,7 @@ import gbtracks
 from gbground import SKIP
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROM = os.path.join(HERE, '..', '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
+from gbrace import ROM
 BUILD = os.path.join(HERE, '..', 'build')
 WIDTH, LINES = 236, 94
 NEWYORK = 4

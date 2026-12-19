@@ -4,6 +4,7 @@ SIG	equ	HB+7680			; hud.s: 'HU' racer unit of the static part drawn (its variabl
 TIMEV	equ	SIG+6			; hud.s: TIME shown (TIME TRIAL: the clock, frozen at the line)
 TLEFT	equ	SIG+12			; hud.s: TIME left (s)
 CDF	equ	SIG+26			; .w hud.s: countdown frame (>= NCD: none; gbmenu sets $7fff)
+STW	equ	SIG+30			; .w hud.s: start wipe frame (>= NST: none; gbmenu's go clears it)
 RVARS	equ	$161e20			; road.s VARS (after hud.s's)
 TOUT	equ	RVARS+36		; .w road.s: frames since the race was lost (TIME 0 / ENDURANCE out)
 WIPEN	equ	228			; then the GB's wipe (hud.s), these frames, then the race is left

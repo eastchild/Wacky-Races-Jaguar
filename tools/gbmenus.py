@@ -735,9 +735,9 @@ def main():
     # challenge select: FUN, SUPER, CRAZY (locked)
     run([(LANG, 'a'), (TITLE_A, 'a'), (RACER_A, 'a'), (4400, 'right'), (4560, 'right')],
         {4390: 'chal0', 4550: 'chal1', 4710: 'chal2'})
-    # course cards: first course of FUN (Arkansas = 0) and SUPER (Nevada = 7)
-    run([(LANG, 'a'), (TITLE_A, 'a'), (RACER_A, 'a'), (4400, 'a')], {4605: 'card0'})
-    run([(LANG, 'a'), (TITLE_A, 'a'), (RACER_A, 'a'), (4400, 'right'), (4560, 'a')], {4765: 'card7'})
+    tt_signs()  # the challenge / TIME TRIAL signs (30_menu.py signsel; signs() reads sign_ttK)
+    signs()
+    tt_digits()  # sign_ttd8.png last (build.py)
 
 
 if __name__ == '__main__':

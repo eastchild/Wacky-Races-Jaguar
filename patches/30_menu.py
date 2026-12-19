@@ -12,7 +12,7 @@ roadtex(), scaled to the GB road width, row by distance + a scroll); the GB spri
 32-frame cycle) are CLUT entries rewritten every VBlank."""
 import json, os, struct
 from PIL import Image
-import sbunpack
+import sbunpack, gbrace
 
 MENU = 0x994e08
 BOOTMOD = 0x994784  # first module: Burnout copyright text (fades) + loads the sound samples
@@ -429,7 +429,7 @@ def podium():
     cols = sorted(set(bg.getdata()) | {c for im in chars + font for c in im.getdata()})
     idx = {c: i + 1 for i, c in enumerate(cols)}
     raw = lambda im: bytes(idx[c] for c in im.getdata())
-    gb = open(os.path.join(ROOT, '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc'), 'rb').read()
+    gb = open(gbrace.ROM, 'rb').read()
     rd = lambda a: gb[0x4000 + a]  # bank 2: 2 * $4000 + a - $4000
     msgs = []
     for t in PODMSG:

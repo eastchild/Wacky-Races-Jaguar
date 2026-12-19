@@ -83,7 +83,8 @@ def countdown(cd, ims, cm):
                 CDB=CDB, CDOBJ=CDOBJ, CDW=CDW, CDH=CDH)
 
 
-GBROM = os.path.join(ROOT, '..', 'Wacky Races (Europe) (En,Fr,De,Es,It,Nl).gbc')
+import gbrace
+GBROM = gbrace.ROM
 
 
 def bolt(white, p2):
