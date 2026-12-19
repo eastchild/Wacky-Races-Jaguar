@@ -195,9 +195,9 @@ is copied to `../output` as `Wacky Races (Jaguar - Burnout engine).j64`.
   `test/race.py ROM OUTDIR 300,600 --keys "100:b,420:b+left"` boots a ROM, starts the first
   race and takes screenshots; `test/watch.py` stops on memory accesses; `test/opsample.py`
   samples the object list while steering.
-- `test/arcade_check.py [champ]`: automated check in Virtual Jaguar after each build (~1 min):
+- `test/arcade_check.py [champ|race2]`: automated check in Virtual Jaguar after each build (~1 min):
   an ARCADE race (countdown, item pick-up, result), or with `champ` a CHAMPIONSHIP race (result,
-  the 8 places' points).
+  the 8 places' points), or with `race2` ARCADE's 2nd course (each on-road object once, ~2 min).
 
 ### Legal
 
@@ -421,9 +421,10 @@ autres éléments Game Boy (plusieurs minutes ; un élément est refait quand so
   `test/race.py ROM DOSSIER 300,600 --keys "100:b,420:b+left"` démarre une ROM, lance la
   première course et prend des captures ; `test/watch.py` s'arrête sur des accès mémoire ;
   `test/opsample.py` relève la liste d'objets pendant les virages.
-- `test/arcade_check.py [champ]` : vérification automatique dans Virtual Jaguar après chaque
+- `test/arcade_check.py [champ|race2]` : vérification automatique dans Virtual Jaguar après chaque
   compilation (~1 min) : une course ARCADE (compte à rebours, objet ramassé, résultat), ou avec
-  `champ` une course CHAMPIONSHIP (résultat, points des 8 places).
+  `champ` une course CHAMPIONSHIP (résultat, points des 8 places), ou avec `race2` la 2e course
+  ARCADE (chaque objet sur la route présent une seule fois, ~2 min).
 
 ### Mentions légales
 

@@ -851,7 +851,7 @@ def apply(mods):
     colours = []  # per slot: cart blob grass and bridge ground ramps + road and bridge textures (src/roadcol.s)
     zgr = []  # per course: ground table length and bridges (src/roadcol.s)
     surf = []  # per course: the location's special surface type (GB 01:641c) and its entries (road.s rules)
-    roads, ends, miss = [], [], []  # per course: on-road objects, missile entry offset and types for 50_road.py
+    roads, miss = [], []  # per course: on-road objects, missile entry types for 50_road.py
     depth = []  # per course: 0 or (tile rows P, entries, row base per offset j: road.s shade)
     hors = {}  # per slot: the horizon's cart blob and colours (shared by the sets)
     roads0 = {}  # per slot: road texture, GB road palettes kept, palette number per entry and set
@@ -934,7 +934,6 @@ def apply(mods):
         o1 = struct.pack('>HBBh', 0, t0 + ntypes - 1, 0, 0) + b''.join(
             struct.pack('>HBBh', e, t0 + combos.index(c), 0, (x - left(widths[combos.index(c)])) & ~1)
             for e, c, x, kd, gx in objs) + bytes.fromhex('ffff')
-        ends.append(0)
         miss.append([t0 + combos.index(c) for c in MISS])
         # contacts (50_road.py): entry, kind, GB x, half-width, byte offset in the objects file, type
         roads.append([(e, kd, gx, ROADK[kd], 6 * i + 6, t0 + combos.index(c)) for i, (e, c, x, kd, gx) in enumerate(objs) if kd in ROADK])
@@ -984,7 +983,7 @@ def apply(mods):
               'road texture %d rows' % (SETS[st], slot, k, n, b, no, len(objs), len(combos), len(g), tp))
     mw = [{gfxs[r][2][side[r][1].index(c)] for r in range(len(runs))} for c in MISS]
     assert all(len(w) == 1 for w in mw), mw
-    json.dump({'objs': objs_at, 'blank': t0 + ntypes - 1, 'edge': EDGE, 'roads': roads, 'mend': ends, 'miss': miss, 'surf': surf, 'depth': depth, 'track': TRKNEW, 'groundram': GROUNDRAM,
+    json.dump({'objs': objs_at, 'blank': t0 + ntypes - 1, 'edge': EDGE, 'roads': roads, 'miss': miss, 'surf': surf, 'depth': depth, 'track': TRKNEW, 'groundram': GROUNDRAM,
                'mxoff': [left(w.pop()) for w in mw], 'car': PMAP[2]},
               open(os.path.join(ROOT, 'build', 'road.json'), 'w'))
     # race module per-track tables -> 9-entry copies in the cart

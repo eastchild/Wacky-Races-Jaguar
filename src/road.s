@@ -15,13 +15,13 @@
 ; -4 per frame): the player moves BV * 7 / 64 more position units per frame (GB: +255 on ~472 =
 ; +54%). Projectile: 60 frames, 2 entries per frame ahead of the player, homing on the rival (pack; lateral
 ; step 3 GB units), hit = that racer's crash; drawn by the objects file's missile entry (first in the
-; file, parked at MEND[slot] = 0 before the line, moved in sorted order: objects it moved forward past
+; file, brought back to the start before the line, moved in sorted order: objects it moved forward past
 ; sit 6 bytes lower).
 ; Tables are per course: slot + 9 x set (sidx). Kind 5 CHECK POINT: TIME +65; ENDURANCE: elim.
 ; GB surfaces (01:63b1, player only: the GB's opponents are a convoy, see pack) and
 ; the ramp jump (01:538e, kind 9): see surf / ramp. Speeds: GB unit x SPK (Burnout's full ~3370 = the
 ; GB's ~488). Opponents' shots: see eshot (drawn by the missile entry while no missile flies).
-; Symbols: ROADS ITEMS OBJS BLANK EDGE8 NEXT MENDS MISST FIRECOL MXOFF CAR SURFS JUMPS J1 J2 DLIST
+; Symbols: ROADS ITEMS OBJS BLANK EDGE8 NEXT MISST FIRECOL MXOFF CAR SURFS JUMPS J1 J2 DLIST
 ; XCLUT HCRASH BOLTT PACKS DEPTHS TRACK GROUNDRAM.
 	.68000
 	.include	"ram.inc"
@@ -125,10 +125,18 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	bpl.s	.run
 	tst.w	RESULT			; the race left (racers reset): TOUT kept (hud.s: the wipe, white)
 	bne.s	.skip
-	lea	HELD,a1			; before the line: items off, missile entry parked, no jump
-	moveq	#35,d2
-.clr:	clr.w	(a1)+
-	dbra	d2,.clr
+	lea	HELD,a1			; before the line: items off, missile entry back to the file's start, no jump
+	moveq	#(MOFF-HELD)/2-1,d2	; MOFF never written here (mdraw, the VBlank ISR, owns it: a copy written
+.clr:	clr.w	(a1)+			; back raced it); a reset to 0 left the entry where a stale MDRAW of the
+	dbra	d2,.clr			; previous race had moved it during the load, and restore gave it the type
+	addq.l	#2,a1			; of the object at its place: Missouri's 4th W, user 2026-12-19
+	moveq	#(HELD+72-MOFF-2)/2-1,d2
+.clr2:	clr.w	(a1)+
+	dbra	d2,.clr2
+	tst.w	MOFF			; mdraw: back to the start, only when away from it (running mdraw every
+	beq.s	.home			; VBlank before the line made the road shake as the race was uncovered)
+	move.w	#1,MDRAW
+.home:
 	move.w	#8,LEFT
 	clr.w	TTPICK
 	clr.w	FEND
@@ -139,8 +147,6 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	bsr	ecd
 	move.l	XLAT,PREVX
 	move.l	SPEED,LASTSP
-	lea	MENDS,a1
-	move.w	2(a1,d0.w),MOFF		; MENDS: 9 longs
 .skip:	cmp.w	(a0),d1			; next = first entry past the player
 	bcs.s	.set
 	addq.l	#8,a0
@@ -1224,6 +1230,9 @@ mdraw:	tst.w	RESULT			; TTF: 0 until the start, then +1 per VBlank until the res
 	rts
 .draw:	lea	OBJS,a2
 	move.w	MOFF,d6
+	moveq	#0,d7			; before the line: at the file's start
+	tst.w	LAP
+	bmi.s	.cap
 	move.l	DIST,d7			; idle: parked (blank) where a shot starts
 	tst.w	MT
 	beq.s	.es

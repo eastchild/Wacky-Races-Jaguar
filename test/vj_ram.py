@@ -7,6 +7,7 @@ turbo, shield, freeze, projectile), the result and the menu state. Options (act 
   item=N    give item N ready (HELD = N, ROUL = $80) whenever none is held
   stop=E    stop the car once it reaches entry E (and keep it there: GB comparisons)
   tout      TIME = 2 (the TIME-out rule)        warp   the player just before the line
+  warp1     warp in the challenge's first course only ($2146 = 1)
   notime    TIME kept at 99 (long tests)
   alone     ENDURANCE: the player the last racer left (a win at the line)
   place=N   RESULT = N as soon as it is set (the place at the line)
@@ -72,7 +73,7 @@ def main():
                 wr(0x161e0c, 99, 2)
             if 'tout' in opt and struct.unpack('>H', rd(0x161e0c, 2))[0] > 2:
                 wr(0x161e0c, 2, 2)
-            if 'warp' in opt and 50 < pos >> 5 < 1000:
+            if ('warp' in opt or 'warp1' in opt and g[3] == 1) and 50 < pos >> 5 < 1000:
                 wr(RB + 0x24, struct.unpack('>I', rd(0x20c4, 4))[0] - 150 * 32)
             if 'qual' in opt and res not in (0, 2):
                 wr(0x2154, 2, 2)

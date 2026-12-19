@@ -69,7 +69,7 @@ def apply(mods):
             packs.append(cart(struct.pack('>6H', c['gap'], c['ahead'], c['behind'], (c['cb54'] // 4 + 1) * 120 - 1, c['start'],
                                           12 + len(o)) + o + struct.pack('>%dH' % len(c['list']), *c['list'])))
     code = cart(asm('road.s', RBASE=RBASE, ROADS=cart(struct.pack('>%dI' % len(tabs), *tabs)), ITEMS=cart(items), OBJS=r['objs'],
-                    BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt, MENDS=cart(struct.pack('>%dI' % len(tabs), *r['mend'])),
+                    BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt,
                     MISST=cart(bytes(t for ts in r['miss'] for t in ts)), FIRECOL=FIRECOL, MXOFF=cart(struct.pack('>%dh' % len(r['mxoff']), *r['mxoff'])), CAR=r['car'],
                     SURFS=cart(struct.pack('>%dI' % len(surfs), *surfs)), JUMPS=jumps, J1=j1, J2=j2, DLIST=hi << 16 | lo, XCLUT=XCLUT,
                     HCRASH=HCRASH, BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs)),

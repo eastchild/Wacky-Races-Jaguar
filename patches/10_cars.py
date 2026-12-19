@@ -280,6 +280,11 @@ def apply(mods):
                 NC=CARS, XSC=xsc_at, XLC=xlc_at, XSEQS=xseqs_at, XLENS=xlens_at, XCL=xcl_at, XON=xon_at, XST=xst,
                 XCOL=cart(struct.pack('>3H', *map(rgb16, xcol))), HSC=hsc_at, HSEQS=hseqs_at, HST=HCLOUD,
                 HLEN=2 * 8 * (HCLOUD + HWRECK) + 3, CCOL=cart(struct.pack('>3H', *map(rgb16, ccol))), WPC=wpc_at, XW=xw_at)
+    # Burnout's top-speed tuck ($95d2: straight, speed >= $a40 -> sequence $1a6c8 held on its first
+    # step): its one image froze the GB car's wheels (user 2026-12-19); the GB car has no tuck: never
+    # started (tst.w $6e(a0) -> bra $9618)
+    assert m[0x95e2 - 0x8000:0x95e8 - 0x8000].hex() == '4a68006e6630'
+    put(m, 0x95e2, bytes.fromhex('60000034'))
     # $d4b6: the stub sets +$30 and +$6e (xcrash); its own timer write after it goes
     assert m[XTIMER - 0x8000:XTIMER - 0x7ffa].hex() == '317c00e1006e'
     put(m, XTIMER, bytes.fromhex('4e71') * 3)

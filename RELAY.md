@@ -1181,6 +1181,27 @@ Next steps (user's list 2026-11-29, in this order):
      (no unlock) -> the ending at once; Penelope in French -> her car, French text. arcade_check,
      champ, pause_quit pass (ROM 0efdebff2f76). Not checked: the music (no audio dump), the GB's
      white / fade timings frame by frame (white ~16 frames before the ending, cut to THE END).
+   - WHEELS AT FULL SPEED + MISSOURI'S 4th W (user 2026-12-19: "à pleine vitesse quand on ne tourne pas,
+     on ne voit plus l'animation des roues"; "Missouri, arcade, 4 W mal alignés au lieu de 3"; fixed,
+     not committed). Wheels: Burnout's top-speed tuck ($95d2: straight, |lean| < 4, speed >= $a40 ->
+     sequence $1a6c8 held on its first step) froze the car on one c0a image; the GB has no tuck:
+     10_cars.py never starts it ($95e2 -> bra $9618). Polled: +$30 stays 0 up to speed 3600.
+     4th W: in the challenge's 2nd+ race, a stale MDRAW = 1 of the previous race let mdraw move the
+     missile entry 24 places (one frame, offset 0 -> 144) during the load; road.s's pre-line clear then
+     reset MOFF to 0 (MENDS), so restore / finish took the entry at 144 (the missile, e = 773, x = 0)
+     for Missouri's 3rd W and gave it type W: a W on the road's centre at 773 (any course raced 2nd or later could double its 24th object so, centred). Fix: before the line MOFF is kept and mdraw brings the
+     missile entry back to the file's start (target 0); MENDS (always 0) removed. road.s never writes
+     MOFF before the line (its clear skips it: a saved copy written back could undo an mdraw move made
+     by the VBlank ISR in between; review 2026-12-19). Verified (GDB dump of the objects file,
+     Arkansas warped -> Missouri): 3 W, as the GB's diagonal (PyBoy capture). New check
+     `arcade_check.py race2` (ARCADE's 2nd course: each on-road object of Missouri's first 1000
+     entries once in RAM): fails on the old ROM ((773, W) twice), passes now. Then (user 2026-12-19:
+     "la route tremble" while the wrench screen slides off, until the countdown): MDRAW set every
+     frame before the line ran mdraw every VBlank there, and the road (left columns, still car) came
+     out in 2 alternating states (12 captures, frames 1590-1700: old ROM 1 state, that build 2). Now
+     MDRAW is set before the line only when MOFF != 0 (the repair case): 1 state again. arcade_check,
+     race2, champ, pause_quit pass (ROM c76f1b58ba38; champ dropped its GDB connection once out of 4
+     runs: the emulator's stub, no check failed).
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
