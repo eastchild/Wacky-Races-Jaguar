@@ -1,18 +1,15 @@
-# build products (build.py)
+# build products (build.py: unpacked modules, GB-derived assets, ROM)
 build/
-gen/
 __pycache__/
-# MAME test runs (test/run.ps1) and debugging comparisons (screenshots, memory dumps:
-# they contain game data)
+# emulator test runs (screenshots, memory dumps: they contain game data)
 test/out*/
-test/cmp/
-test/gold/
-test/gbout/
+test/*.png
+test/w_*.txt
 # audio captures (game music)
 *.wav
-nvram/
 # never commit ROM images
 *.gbc
 *.gb
 *.j64
+*.jag
 *.rom
