@@ -165,7 +165,7 @@ written by Claude Code, directed and play-tested by a human.
   sound effects (motorbike engines, skids, crashes) and its speech ("best time"...) are off;
   in the race, the Game Boy's sound effects play as on the Game Boy (engine, countdown, roulette,
   items, explosions, ramp, obstacles, collisions with other racers, projectile hits, opponents'
-  shots, stunned).
+  shots, stunned), and in the menus too (cursor, options and password, the falling signs).
 
 ### Building
 

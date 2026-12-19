@@ -77,9 +77,10 @@ def main():
                     print('scores %s, places %s' % (sc, top.hex()))
                     ok['points'] = sorted(sc) == [0, 10, 20, 30, 40, 60, 80, 100] and len(set(top)) == 8
                 continue
-            if champ:
-                if not warped and e > 50:
-                    wr(RB + 0x24, b'%08x' % (struct.unpack('>I', rd(0x20c4, 4))[0] - 100 * 32))
+            if champ:  # warped until it holds (a write during the race's own position update is lost)
+                end = struct.unpack('>I', rd(0x20c4, 4))[0]
+                if 50 < e < (end >> 5) - 200:
+                    wr(RB + 0x24, b'%08x' % (end - 100 * 32))
                     warped = True
                 continue
             if 'countdown' not in ok and 300 < e < 5000:  # past the line: the flag has been shown

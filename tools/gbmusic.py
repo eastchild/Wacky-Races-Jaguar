@@ -1,4 +1,5 @@
-"""GB sound -> build/gbmusic/: sfxN.bin (the race effects SFX, bank $20's effect N: log_sfx),
+"""GB sound -> build/gbmusic/: sfxN.bin (the race effects SFX, bank $20's effect N: log_sfx), msfxN.bin
+(the menu effects MSFX, bank $21's),
 engines.bin (per GB racer id: its engine's wave) + waves.bin (every wave RAM heard, 16 bytes each:
 the menu tunes sweep it frame by frame). The tunes themselves are played by the GB's own driver
 translated to the 68000 (tools/ghx68.py); log_all() / sim() here are its reference
@@ -37,6 +38,8 @@ SFX = [0, 1, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]  # bank $20 effects t
 # of 0:00c3): countdown beep / start, bushes, bridge posts and racer bumps, stunned, ramp, turbo,
 # explosion and kind-1 hit, opponent's shot, roulette, its end and TIME TRIAL's W, projectiles 5-7 /
 # 8-10, freeze, kind-$ff hit
+MSFX = [12, 20, 21, 22]  # bank $21 effects (every bank 0 call of 21:4015: 0:0306 / 030b / 031a / 06df, B = id):
+# 20 cursor / letter, 21 OPTIONS value / PASSWORD / wrong password, 22 the sign falls, 12 it lands
 ENGINE = 0x4681  # bank 1: the engine effect (2-4: channel 3 only, the background) of GB racer id C1C3
 SFXK, SFXN, SFXR = 2, 600, 16  # effect started at frame SFXK, frames logged, end = SFXR frames as without it
 ONESHOT = 4000  # frames: every looping song has reloaded its order list twice by then (race song 0: 3841)
@@ -135,40 +138,40 @@ def log_all():
     return res
 
 
-def log_sfx():
-    """-> {id: rows} of the effects (SFX and the engines 2-4) from their start: per channel the GB's
-    state while the effect holds it (its definition 20:7d6e, 5 bytes: channels 1-4), (255, 0, 0)
-    otherwise. Two runs from the title (song 13 of bank $20 under it): with the effect started at
-    frame SFXK (20:4015, A = id) and without (that frame's update skipped too: 20:4de0, ret); a
-    channel is held until the first SFXR frames equal to the run without it (channel 3, whose race
-    background is the engine: silent)."""
+def log_sfx(bank, ids):
+    """-> {id: rows} of the bank's effects ids from their start: per channel the GB's state while the
+    effect holds it (its definition: the table the bank's 4de9 loads (20:7d6e, 21:6a78), 5 bytes:
+    channels 1-4), (255, 0, 0) otherwise. Two runs from the title (song 13 of bank $20 / 1 of $21
+    under it): with the effect started at frame SFXK (4015, A = id) and without (that frame's update
+    skipped too: 4de0, ret); a channel is held until the first SFXR frames equal to the run without
+    it (the race's channel 3, whose background is the engine: silent)."""
     p = gbrace.boot()
     p.tick(3800, False)
     title = io_state(p)
     st = {}
 
     def inj(_):
-        p.memory[0x2000] = 0x20
+        p.memory[0x2000] = bank
         r = p.register_file
         if st['f'] == 0:
-            r.A, r.C, r.PC = 13, 0, 0x4000
+            r.A, r.C, r.PC = 13 if bank == 0x20 else 1, 0, 0x4000
         elif st['f'] == SFXK:
             r.A, r.PC = (st['id'], 0x4015) if st['id'] is not None else (0, 0x4de0)
 
     def wr(k):
-        if k[2] == 0x20:
+        if k[2] == bank:
             st['ev'].append((st['f'], k[1], 0x100 if k[3] else p.register_file.A))
 
-    def wave(bank):
-        if bank == 0x20:
+    def wave(b):
+        if b == bank:
             de = p.register_file.D << 8 | p.register_file.E
             st['ev'].append((st['f'], 0x30, bytes(p.memory[de + i] for i in range(16))))
     w, t = sites()
     p.hook_register(0, 0x8f, inj, None)
-    for bank in (0x20, 0x21):
+    for b in (0x20, 0x21):
         for a, r in w + t:
-            p.hook_register(bank, a, wr, (a, r, bank, (a, r) in t))
-        p.hook_register(bank, 0x4bfe, wave, bank)
+            p.hook_register(b, a, wr, (a, r, b, (a, r) in t))
+        p.hook_register(b, 0x4bfe, wave, b)
 
     def run(i):
         title.seek(0)
@@ -178,10 +181,13 @@ def log_sfx():
             p.tick(1, False)
         return sim(st['ev'], SFXN)
     base, rom, res = run(None), open(gbrace.ROM, 'rb').read(), {}
-    for i in SFX + [2, 3, 4]:
-        df = rom[0x20 * 0x4000 + 0x7d6e - 0x4000 + 5 * i:][:5]
+    code = rom[bank * 0x4000:][:0x4000]
+    assert code[0xde9] == 0x21, hex(code[0xde9])  # 4de9: ld hl,table
+    tab = code[0xdea] | code[0xdeb] << 8
+    for i in ids:
+        df = code[tab - 0x4000 + 5 * i:][:5]
         rows = run(i)
-        same = lambda f, c: rows[f][c][0] == 0 if c == 2 else rows[f][c] == base[f][c]
+        same = lambda f, c: rows[f][c][0] == 0 if c == 2 and bank == 0x20 else rows[f][c] == base[f][c]
         end = [next((f for f in range(SFXK + 1, SFXN - SFXR) if all(same(g, c) for g in range(f, f + SFXR))), SFXN)
                if df[c] & (0x7f if c == 0 else 0xff) else 0 for c in range(4)]
         res[i] = [[rows[f][c] if f < end[c] else (255, 0, 0) for c in range(4)] for f in range(SFXK + 1, max(end))]
@@ -310,18 +316,20 @@ def dec(data, n):
 def main():
     os.makedirs(OUT, exist_ok=True)
     tunes = [sim(ev, n) for ev, _, n, _ in log_all().values()]
-    sfx = log_sfx()
-    waves = sorted({row[2][1] for rows in tunes + list(sfx.values()) for row in rows if row[2][0] and row[2][0] != 255})
+    sfx = log_sfx(0x20, SFX + [2, 3, 4])
+    msfx = log_sfx(0x21, MSFX)
+    waves = sorted({row[2][1] for rows in tunes + list(sfx.values()) + list(msfx.values()) for row in rows if row[2][0] and row[2][0] != 255})
     assert len(waves) <= 32, len(waves)  # sel: 5 bits
-    for i, rows in sfx.items():
-        rows = [[(v, waves.index(w), f) if c == 2 and v and v != 255 else (v, w, f) for c, (v, w, f) in enumerate(r)] for r in rows]
-        if i in (2, 3, 4):  # an engine: its wave only (music.s engine plays it)
-            sfx[i] = rows[-1][2][1]
-            continue
-        data = enc(rows, None)
-        assert dec(data, len(rows) + 1) == rows, i
-        open(os.path.join(OUT, 'sfx%d.bin' % i), 'wb').write(data)
-        print('sfx%d: %d frames, channels %s, %d bytes' % (i, len(rows), [c + 1 for c in range(4) if rows[0][c][0] != 255], len(data)))
+    for name, fx in (('sfx', sfx), ('msfx', msfx)):
+        for i, rows in fx.items():
+            rows = [[(v, waves.index(w), f) if c == 2 and v and v != 255 else (v, w, f) for c, (v, w, f) in enumerate(r)] for r in rows]
+            if fx is sfx and i in (2, 3, 4):  # an engine: its wave only (music.s engine plays it)
+                sfx[i] = rows[-1][2][1]
+                continue
+            data = enc(rows, None)
+            assert dec(data, len(rows) + 1) == rows, i
+            open(os.path.join(OUT, '%s%d.bin' % (name, i)), 'wb').write(data)
+            print('%s%d: %d frames, channels %s, %d bytes' % (name, i, len(rows), [c + 1 for c in range(4) if rows[0][c][0] != 255], len(data)))
     rom = open(gbrace.ROM, 'rb').read()  # per GB racer id: the wave of its engine (01:4681)
     open(os.path.join(OUT, 'engines.bin'), 'wb').write(bytes(sfx[e] for e in rom[ENGINE:ENGINE + 8]))
     open(os.path.join(OUT, 'waves.bin'), 'wb').write(b''.join(waves))

@@ -110,6 +110,10 @@ SIGN0	equ	$13c000			; intro images (= 30_menu.py): signs, 8x16 sprite tiles
 ; SIGN1 (right after SIGN0, by its size) and OVB (2 sprite layers, $6000 apart) from 30_menu.py
 SIGN2	equ	$130670			; (screen buffer FB0, free during the intro)
 SPRS	equ	$147000
+FXMOVE	equ	$100+20			; GB bank $21 effects (MSFXQ, every bank 0 call of 21:4015): cursor /
+FXSET	equ	$100+21			; letter; OPTIONS value, PASSWORD, wrong password; the sign falls (GB
+FXFALL	equ	$100+22			; 01:6fd9), lands (01:6fe9)
+FXLAND	equ	$100+12
 
 gbmenu:	move.l	$100.w,SAVEISR
 	move.l	#FB0,FRONT
@@ -300,8 +304,14 @@ intro:	move.w	#4,MSONG.w		; the tunes: GB bank $21 songs (tools/gbmusic.py MENU,
 	cmp.w	#909,IFR		; GB: song 1 from frame 712+917 (the sign arrives; IFR 0 = 712+8)
 	bne.s	.i1
 	move.w	#1,MSONG.w
-.i1:	cmp.w	#NIF,IFR
-	blo.s	.fr
+.i1:	cmp.w	#986,IFR		; GB: the sign falls 77 frames after, lands 134 after
+	bne.s	.i2
+	move.w	#FXFALL,MSFXQ
+.i2:	cmp.w	#1043,IFR
+	bne.s	.i3
+	move.w	#FXLAND,MSFXQ
+.i3:	cmp.w	#NIF,IFR
+	blo	.fr
 .isk:	clr.w	INTRO
 
 ; GB language sign: Up/Down (wraps), A B C = this language
@@ -312,12 +322,14 @@ lang:	move.w	#1,MSONG.w
 .ll:	bsr	waitpad
 	btst	#0,d0
 	beq.s	.lu
+	move.w	#FXMOVE,MSFXQ
 	subq.w	#1,LANG
 	bpl.s	lang
 	move.w	#5,LANG
 	bra.s	lang
 .lu:	btst	#1,d0
 	beq.s	.ld
+	move.w	#FXMOVE,MSFXQ
 	addq.w	#1,LANG
 	cmp.w	#6,LANG
 	bne.s	lang
@@ -359,12 +371,14 @@ title:	clr.w	MSONG.w
 .lp:	bsr	waitpad
 	btst	#0,d0			; Up
 	beq.s	.nu
+	move.w	#FXMOVE,MSFXQ
 	subq.w	#1,SEL
 	bpl.s	.ovl
 	move.w	#4,SEL
 	bra.s	.ovl
 .nu:	btst	#1,d0			; Down
 	beq.s	.nd
+	move.w	#FXMOVE,MSFXQ
 	addq.w	#1,SEL
 	cmp.w	#5,SEL
 	bne.s	.ovl
@@ -415,7 +429,8 @@ racer:	move.w	#2,MSONG.w
 	cmp.w	#8,d1
 	bne.s	.go
 	moveq	#0,d1
-.go:	move.w	d1,NEWR
+.go:	move.w	#FXMOVE,MSFXQ
+	move.w	d1,NEWR
 	move.w	d1,d0
 	bsr	rsload			; its images (the other slot)
 	clr.w	TRT
@@ -656,6 +671,7 @@ fall:	move.w	#1,MSONG.w		; GB: bank $21 song 1
 	clr.w	$f00058			; BG black again (left white by a lost race: build.py)
 	lea	FALLTAB,a4
 	move.w	#NFALL-1,d6
+	moveq	#0,d5			; the previous frame's wy
 .fr:	lea	RAWB0,a1		; this frame's objects into the unpublished buffer
 	cmpa.l	RAWPUB,a1
 	bne.s	.bf
@@ -664,6 +680,18 @@ fall:	move.w	#1,MSONG.w		; GB: bank $21 song 1
 	addq.l	#2,a1
 	moveq	#0,d7
 	move.w	(a4)+,d0		; wy
+	tst.w	d5
+	bne.s	.f1
+	tst.w	d0
+	beq.s	.f2
+	move.w	#FXFALL,MSFXQ		; the sign starts falling
+.f1:	cmp.w	#144,d0
+	bne.s	.f2
+	cmp.w	d0,d5
+	beq.s	.f2
+	move.w	#FXLAND,MSFXQ		; it lands
+.f2:	move.w	d0,d5
+	tst.w	d0
 	beq.s	.ns
 	move.w	#144,d1
 	sub.w	d0,d1
@@ -933,6 +961,7 @@ signsel:
 .idle:	bsr	sslide
 	btst	#3,d0			; Right: the next one, pulled in by Muttley
 	beq.s	.nr
+	move.w	#FXMOVE,MSFXQ
 	tst.w	SKIND
 	bne.s	.r1
 	addq.w	#1,CHAL
@@ -1716,7 +1745,9 @@ patches:
 ; 01:70bb: A B C or Right types it: 7 letters under it, the cursor's blinking 8 frames of 16; Up /
 ; Down its letter, Left / Right the cursor, both wrapping; A B C Option: the end, checked against
 ; PWTAB (GB 01:7126): a match unlocks its racers and the CRAZY Cup (both cups won), then the title;
-; else back to the menu, the line gone. GB sounds $14 / $15 not played: no menu sounds yet).
+; else back to the menu, the line gone). Sounds (GB 01:70cc-7213): FXMOVE the cursor, the letters;
+; FXSET a value changed, PASSWORD typed, a wrong password. The GB's sign falling in is not ported
+; (the screen shown at once): its sounds neither.
 ; Objects: the 4 cursor cars + the 2 values (OPTREC: 13 records per language) + the letters.
 options:
 	move.w	#1,MSONG.w
@@ -1792,12 +1823,14 @@ options:
 	bne	.pw
 	btst	#0,d0
 	beq.s	.nu
+	move.w	#FXMOVE,MSFXQ
 	subq.w	#1,OC
 	bpl	.ob
 	move.w	#3,OC
 	bra	.ob
 .nu:	btst	#1,d0
 	beq.s	.nd
+	move.w	#FXMOVE,MSFXQ
 	addq.w	#1,OC
 	cmp.w	#4,OC
 	bne	.ob
@@ -1808,6 +1841,7 @@ options:
 	beq.s	.na
 	tst.w	OC
 	bne.s	.sp
+	move.w	#FXSET,MSFXQ
 	btst	#3,d0			; DIFFICULTY: Right = next, Left = previous (3 values)
 	beq.s	.dl
 	addq.w	#1,DIFV
@@ -1826,6 +1860,7 @@ options:
 	bra	.ob
 .sp:	cmp.w	#1,OC
 	bne	.na			; (PASSWORD: Right types it)
+	move.w	#FXSET,MSFXQ
 	eor.w	#1,SPDU
 	move.w	SPDU,$2144.w
 	bra	.ob
@@ -1837,6 +1872,7 @@ options:
 	bne.s	.nw
 	and.w	#$78,d0
 	beq	.lp
+	move.w	#FXSET,MSFXQ
 	move.w	#1,PWE
 	bra	.ob
 .nw:	tst.w	d1
@@ -1847,6 +1883,11 @@ options:
 	bra	title
 .pw:	lea	PWB,a0			; typing the password
 	move.w	PWC,d1
+	move.w	d0,d2
+	and.w	#$0f,d2			; Up Down Left Right: GB 01:70cc-710e
+	beq.s	.pm
+	move.w	#FXMOVE,MSFXQ
+.pm:
 	btst	#0,d0			; Up: the next letter
 	beq.s	.p1
 	addq.b	#1,(a0,d1.w)
@@ -1887,7 +1928,8 @@ options:
 	beq.s	.ok
 	addq.l	#8,a1
 	dbra	d2,.pt
-	bra	.ob			; no match: the menu, the line gone
+	move.w	#FXSET,MSFXQ		; no match (GB 01:714b): the menu, the line gone
+	bra	.ob
 .ok:	moveq	#0,d0
 	move.b	7(a1),d0
 	move.w	d0,$2150.w		; racers unlocked (GB $CAD5)

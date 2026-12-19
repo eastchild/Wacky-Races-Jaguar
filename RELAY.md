@@ -1231,6 +1231,24 @@ Next steps (user's list 2026-11-29, in this order):
      only (empty build/, ~45 min) runs to its end and gives the same ROM but for one strip,
      rs_text0_11 (Red Max locked, English: ~4 px of phase), as racer_scene's cache (shortcut) keeps
      this tree's 2026-11-29 capture.
+   - GB MENU SOUNDS (2026-12-19, user: "porte les sons des menus"). GB (PyBoy trace of 21:4015, every
+     bank 0 call of it: 0:0306 / 030b / 031a / 06df, B = id; analysis/disasm): menu effects are bank
+     $21's (its effect table 21:6a78, loaded at 4de9 as bank $20's 7d6e): 20 cursor (language 01:6e7b
+     / 6e8d, title 23:7958 / 796a, racer select 39:5b54 / 5b67, sign selects Right 06:441e (TIME
+     TRIAL's Left: none), OPTIONS rows 01:719f / 71b1, PASSWORD letters and cursor 01:70cc-710e); 21
+     (OPTIONS: DIFFICULTY / SPEED value 01:71d9 / 71f7, PASSWORD typed 01:7213, a wrong password
+     01:714b; a right one: none); 22 the sign falls / 12 it lands (01:6fd9 / 6fe9, animation scripts:
+     the intro's language sign, IFR 986 / 1043 = song 1 + 77 / + 134; the TIME OVER / RETRY sign;
+     OPTIONS' sign too, but its fall is not ported: no sound there). No sound on A / B elsewhere.
+     tools/gbmusic.py log_sfx(bank, ids) -> msfx12/20/21/22.bin (race effects and waves unchanged,
+     byte for byte); music.s: the effect player shared by MENU 1 (state MSFXV $146700, request
+     MSFXQ = $100 + id: src/ram.inc; menuin clears it, the race overwrites that RAM); 60_music.py
+     its SFXS; gbmenu.s FXMOVE / FXSET / FXFALL / FXLAND at those events (fall: wy 0 -> > 0, -> 144).
+     Verified in Virtual Jaguar (GDB poll of MSFXV): intro fall + land, language Down/Up, title x4,
+     OPTIONS row / DIFFICULTY / PASSWORD / letter / wrong password, racer Right/Left, challenge Right,
+     TIME OVER fall + land: each its stream, in order. arcade_check (3 modes), pause_quit pass (ROM
+     2cbf4b082c9a). arcade_check champ: its warp to the line is now repeated until it holds (written once,
+     it was lost 4 runs out of 5: a GDB write during the race's own position update).
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
@@ -1874,7 +1892,8 @@ Next steps (user's list 2026-11-29, in this order):
      racers, CUPS |= 7, title. Verified in VJ (pwj2.json, GDB): TDHZGBB typed (Down x7 = T...),
      title, $2150 $57 (Dastardly) + CUPS 7, the racer select shows Dastardly unlocked; a wrong code:
      the menu, the line gone. ROM 484c13e48bf4, arcade_check + champ + pause_quit pass. Not done:
-     the GB sounds $14 / $15 (no menu sounds at all yet), MUTTLEY's Select-ends-the-race (CAF0).
+     MUTTLEY's Select-ends-the-race (CAF0); the GB sounds $14 / $15 (= 20 / 21): done ("GB MENU
+     SOUNDS").
    - GB END OF RACE (2026-12-12, user: "retire l'animation de fin de course qui correspond à Super
      Burnout et refait la même que celle du jeu GBC"). Burnout (1P line crossing `$9740`): `$c1b1e`
      -1, `$da2e` 1, the camera brakes to a halt (player +$5e = 3, `$9392`) while the bike rides on

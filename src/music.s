@@ -12,8 +12,9 @@
 ; Symbols: CHT (per channel, 260 bytes: .l step table indexed by f, 32 x (.l sample start, .l loop
 ; length) indexed by sel), VOL (16 words: voice volume per GB volume), MDRAW (race: road.s, the next
 ; in the $c268 chain), DSPIMG / DSPLEN (menus: the race module's DSP program, patched), GBMENU.
-; Race effects (SFXS, GB bank $20 effects: per frame the channels each holds, vol $ff = not held)
-; asked by road.s (SFXQ) and the countdown (CDF); ETAB: the engine's wave per GB racer id.
+; Effects (SFXS: per frame the channels each holds, vol $ff = not held): race GB bank $20's asked by
+; road.s (SFXQ) and the countdown (CDF); menus bank $21's asked by gbmenu (MSFXQ). ETAB: the engine's
+; wave per GB racer id.
 	.68000
 	.include	"ram.inc"
 	.org	0
@@ -23,16 +24,20 @@ VOICE	equ	$f1bbb8			; DSP voices, $80 each: +0 .l pointer (long-aligned), +4 end
 	.if	MENU
 MV	equ	MMV
 GRAM	equ	MGHX
+FXV	equ	MSFXV
+FXQ	equ	MSFXQ
 	.else
 MV	equ	RMV			; (zero at each race)
 GRAM	equ	RGHX
+FXV	equ	SFXV
+FXQ	equ	SFXQ
 	.endif
 MCH	equ	MV+4			; 4 x .l channel: vol << 16 | sel << 11 | f
 MON	equ	MV+20			; .b race: the driver started (0 at the race's first frame)
 MCUR	equ	MV+24			; .w menus: the tune playing
 EJ	equ	MV+48			; .b race: the engine's jitter (GB C32F)
-SPTR	equ	SFXV			; .l race: the effect's next frame (0 = none)
-SCH	equ	SFXV+4			; 4 x .l race: its channels (vol $ff: not held, the tune's / engine's)
+SPTR	equ	FXV			; .l the effect's next frame (0 = none)
+SCH	equ	FXV+4			; 4 x .l its channels (vol $ff: not held, the tune's / engine's)
 JACT	equ	MV+46			; .w race: 3 = the start jingle playing; JING = MV+44 (ram.inc)
 
 	.if	MENU
@@ -54,6 +59,7 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	bsr	ghxin			; from its start
 .same:	tst.w	d0
 	bmi	.mute0
+	lea	SCH,a4
 	.else
 	lea	SCH,a4
 	tst.b	MON			; the race's first frame: the driver's power-on, the start jingle
@@ -103,9 +109,10 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	bne.s	.b1
 	addq.w	#1,d0			; the last: 1
 .b1:	move.w	d0,SFXQ
-.sq:	move.w	SFXQ,d0			; an effect asked: it replaces the one playing (shortcut: the GB's
+	.endif
+.sq:	move.w	FXQ,d0			; an effect asked: it replaces the one playing (shortcut: the GB's
 	beq.s	.sp			; per channel priorities, 20:7d6e byte 4, not kept)
-	clr.w	SFXQ
+	clr.w	FXQ
 	and.w	#$ff,d0
 	lsl.w	#3,d0
 	lea	SFXS,a0
@@ -123,16 +130,13 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 .sr:	movea.l	a4,a1
 	bsr	rdfr
 	move.l	a0,SPTR
-.tu:
-	.endif
-	moveq	#4,d1			; the driver's frame -> MCH
+.tu:	moveq	#4,d1			; the driver's frame -> MCH
 	bsr	ghx
 	lea	MCH,a1
 	lea	VOICE,a2
 	lea	CHT,a3
 	moveq	#3,d2
 .v:	move.l	(a1)+,d3
-	.if	MENU=0
 	move.l	(a4)+,d0		; held by the effect: its state
 	swap	d0
 	cmp.b	#$ff,d0
@@ -140,12 +144,13 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	swap	d0
 	move.l	d0,d3
 	bra.s	.ve
-.ne:	cmp.w	#1,d2			; GB channel 3: the GB race's effects hold it (the tunes' part there,
+.ne:
+	.if	MENU=0
+	cmp.w	#1,d2			; GB channel 3: the GB race's effects hold it (the tunes' part there,
 	bne.s	.ve			; 3 repeated notes, is never heard): the engine
 	bsr	engine
-.ve:
 	.endif
-	move.l	d3,d0
+.ve:	move.l	d3,d0
 	swap	d0			; vol
 	moveq	#0,d1
 	move.b	d0,d1
@@ -229,6 +234,7 @@ engine:	moveq	#0,d3
 	or.w	d0,d3
 	or.l	#15<<16,d3
 .no:	rts
+	.endif
 
 ; a4 = SCH: no channel held
 sfree:	move.l	#$ff0000,d0
@@ -238,9 +244,11 @@ sfree:	move.l	#$ff0000,d0
 	move.l	d0,12(a4)
 	rts
 
+	.if	MENU=0
 BEEPS:	dc.w	27,89,151,213		; CDF of the countdown's effects (GB frames 774 .. 960, the "3" at 747)
 TUNES:	dc.b	13,12,15,10,14,11,2,0,1	; GB song per slot (= tools/gbmusic.py SONGS)
 	.even
+	.endif
 
 ; a0 = a stream frame past its mask d1, a1 = its 4 channels: the changed ones read -> a0 = the next
 rdfr:	moveq	#3,d2
@@ -256,7 +264,6 @@ rdfr:	moveq	#3,d2
 .n:	addq.l	#4,a1
 	dbra	d2,.r
 	rts
-	.endif
 
 ; d0.w = GB song: the driver starts it (GB 0:00d2, C = 0)
 ghxin:	moveq	#0,d1
@@ -287,6 +294,12 @@ menuin:	move.l	#-1,$f1bbe0
 	dbra	d0,.c
 	move.w	#-1,MSONG.w
 	move.w	#-1,MCUR
+	clr.w	MSFXQ
+	clr.l	SPTR
+	move.l	a4,-(sp)
+	lea	SCH,a4
+	bsr	sfree
+	movea.l	(sp)+,a4
 	move.l	d1,-(sp)
 	moveq	#12,d1			; the driver's power-on
 	bsr	ghx

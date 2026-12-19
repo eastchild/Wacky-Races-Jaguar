@@ -12,6 +12,7 @@ in the cart; the race effects and the waveforms from tools/gbmusic.py (build/gbm
 - title module (the menus): its own DSP program (a different player) is swapped for the race's
   (patched) while gbmenu runs: music.s (MENU 1) menuin before gbmenu ($846e), menuout on the way to
   the race ($a3a4); gbmenu's ISR calls it through MUSV, the tune = MSONG (GB bank $21 song);
+- menu effects (GB bank $21's, gbmusic.MSFX) on gbmenu's MSFXQ, as the race's;
 - in the cart: the effects' streams, the GB waveforms as looped 8-bit samples (4 duties, the wave RAMs, noise
   15 / 7 bits; read by the DSP from the cart) and step tables (GB f -> 16.16 step)."""
 import json, os, re, struct
@@ -141,7 +142,8 @@ def apply(mods):
     assert j == 0x4ef9
     g, gb = ghx(0x21, waves, nw)
     mcode = cart(asm('music.s', MENU=1, GHX=g, GBANK=gb, DSPIMG=cart(img), DSPLEN=len(img),
-                     GBMENU=gbmenu, RBASE=RBASE, **data))
+                     GBMENU=gbmenu, RBASE=RBASE, **data,
+                     SFXS=songs(d, ['msfx%d' % s if s in gbmusic.MSFX else None for s in range(max(gbmusic.MSFX) + 1)])))
     put(t, 0x846e, struct.pack('>HI', 0x4ef9, mcode + 4))  # jmp menuin
     assert t[0xa3a4 - 0x8000:0xa3ac - 0x8000].hex() == '21fc000097dc209e'  # move.l #$97dc,$209e.w
     put(t, 0xa3a4, struct.pack('>HIH', 0x4ef9, mcode + 8, 0x4e71))  # jmp menuout
