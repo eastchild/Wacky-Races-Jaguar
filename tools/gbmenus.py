@@ -1,5 +1,5 @@
 """Capture the GB menu screens (PyBoy) for the Jaguar menus (patches/30_menu.py).
-gbmenus.py [password] -> build/gbmenu/{title0-4,racer0-6,chal0-2,cardK}.png (160x144 RGB).
+gbmenus.py [password] -> build/gbmenu/{title0-4,racer0-6,chal0-2,cardK,cardAK,cardEK}.png (160x144 RGB).
 Flow (English): language A at 3730, title (ARCADE..OPTIONS) from ~3800, A -> racer select,
 A -> challenge select (FUN / SUPER / CRAZY, Right = next), A -> course card -> race.
 Times are frames from power-on; the screens are taken once their slide/animation settled."""
@@ -595,6 +595,32 @@ def wipe(fr):
               open(os.path.join(OUT, 'wipe.json'), 'w'))
 
 
+def cards():
+    """The ARCADE and ENDURANCE course cards cardAK / cardEK.png (K = location): their distance is the
+    mode's own course (ARCADE Arkansas 15 KM, ENDURANCE 16, TIME TRIAL and CHAMPIONSHIP 18: modes()'
+    cardK). Card scenes: ARCADE 7 + 3j, ENDURANCE $60 + 2j (j = the mode's course order), run from
+    the race state (C1A0 = scene - 1, PC = 3DB8: the scene switch); the TIME TRIAL scenes so give
+    modes()' cards exactly, settled from frame ~70."""
+    import io
+    from pyboy import PyBoy
+    import gbtracks
+    st = open(gbrace.state_path(0), 'rb').read()
+    for tag, order, s0, ds in (('A', gbtracks.ARCADE, 7, 3), ('E', gbtracks.ENDURE, 0x60, 2)):
+        for j, k in enumerate(order):
+            p = PyBoy(gbrace.ROM, window='null', sound_emulated=False)
+            p.set_emulation_speed(0)
+            p.load_state(io.BytesIO(st))
+            p.memory[0xC1A0] = s0 + ds * j - 1
+            p.register_file.PC = 0x3DB8
+            p.tick(149, False)
+            p.tick(1, True)
+            a = p.screen.image.convert('RGB')
+            p.tick(1, True)
+            assert a.tobytes() == p.screen.image.convert('RGB').tobytes(), 'card %s%d not settled' % (tag, k)
+            a.save(os.path.join(OUT, 'card%s%d.png' % (tag, k)))
+            p.stop(False)
+
+
 def tover():
     """GB "TIME OVER RETRY ?" (ARCADE: the first course raced without a button, TIME runs out) and
     "RETRY ?" (ENDURANCE: its first course, the player eliminated by a poke, C52D = $fe, at 6000)
@@ -735,6 +761,7 @@ def main():
     # challenge select: FUN, SUPER, CRAZY (locked)
     run([(LANG, 'a'), (TITLE_A, 'a'), (RACER_A, 'a'), (4400, 'right'), (4560, 'right')],
         {4390: 'chal0', 4550: 'chal1', 4710: 'chal2'})
+    cards()
     tt_signs()  # the challenge / TIME TRIAL signs (30_menu.py signsel; signs() reads sign_ttK)
     signs()
     tt_digits()  # sign_ttd8.png last (build.py)

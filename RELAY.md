@@ -1208,8 +1208,18 @@ Next steps (user's list 2026-11-29, in this order):
      (tt_signs, then signs: it reads sign_ttK, then tt_digits; run by hand before): both added (sentinels water8.png,
      sign_ttd8.png). main()'s 2 ARCADE card runs (card0 FUN Arkansas 15 KM, card7 SUPER Nevada)
      removed: they overwrote modes()'s TIME TRIAL cards, the ones the validated ROM shows (18 KM).
-     OPEN: the GB shows each mode's own distance (ARCADE Arkansas 15 KM, TIME TRIAL 18 KM: the
-     courses differ); the port has one card per course for every mode. (2) the GBC ROM: one path
+     DONE after (user 2026-12-19: "corrige la distance des cartes selon le mode"; validated, committed): the
+     GB card shows the mode's own distance (its courses differ): TIME TRIAL = CHAMPIONSHIP (the same
+     roads) Arkansas 18 Hawaii 20 Alaska 19 Missouri 20 New York 16 Michigan 17 Oregon 15 Nevada 15
+     Mississippi 18; ARCADE 15 21 18 15 18 20 19 17 16; ENDURANCE 16 14 13 15 13 14 15 13 15 (km,
+     location order). Card scenes: ARCADE 7 + 3j, CHAMPIONSHIP $24 + 3j, TIME TRIAL $43 + 3j,
+     ENDURANCE $60 + 2j (j = the mode's course order). tools/gbmenus.py cards(): cardAK / cardEK.png
+     from the race state (C1A0 = scene - 1, PC = 3DB8; checked: the TIME TRIAL scenes give modes()'
+     cardK pixel for pixel, settled from frame ~70). 30_menu.py: 27 card screens (TIME TRIAL, ARCADE,
+     ENDURANCE), CARDS = 36 ids by gbmenu MODE x 9 + slot (CHAMPIONSHIP -> TIME TRIAL's); gbmenu.s card
+     indexes it (+83 KB of cart, 1502 KB left). Verified in Virtual Jaguar: ARCADE Arkansas 15 KM,
+     ENDURANCE Mississippi 15, CHAMPIONSHIP Oregon 15, TIME TRIAL Arkansas 18; arcade_check (3 modes
+     at once), pause_quit pass (ROM dd8dba1a1f9e). (2) the GBC ROM: one path
      (tools/gbrace.py ROM, SHA-1 checked as Burnout's; PyBoy imported in its boot() only: the
      patches import it for ROM), the 7 copies (tools, patches) use it.
      (3) gbmenu.s / hud.s: RESULT, CDF and STW (moved to ram.inc) instead of $2154 / $161e1a /

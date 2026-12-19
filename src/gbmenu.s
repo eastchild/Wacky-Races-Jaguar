@@ -1155,11 +1155,12 @@ sobj:	cmp.w	#$8000,d1
 .sk:	rts
 
 card:	move.w	#3,MSONG.w
-	move.w	SLOT,d0
+	move.w	MODE,d0			; CARDS: MODE x 9 + SLOT (each mode's distance, as the GB)
+	mulu	#9,d0
+	add.w	SLOT,d0
 	add.w	d0,d0
 	lea	CARDS,a0
 	move.w	(a0,d0.w),d0
-	bmi	go
 	move.l	FRAMES,-(sp)		; the jingle's start
 	bsr	showw			; faded in from white, as the GB
 .lp:	bsr	waitpad			; the card stays until its jingle ends, as the GB (or a button)

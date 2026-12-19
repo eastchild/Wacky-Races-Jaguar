@@ -18,15 +18,16 @@ MENU = 0x994e08
 BOOTMOD = 0x994784  # first module: Burnout copyright text (fades) + loads the sound samples
 CLIPS = [('infogrames', 114), ('warner', None)]  # GB boot logos; Infogrames: lines >= 114 ("LICENSED BY
 # Nintendo") blanked, as the user had it removed from the recompiled port
-# Screen ids: 0 title background; the course cards (slot order); the language sign (cursor 0-5); the
+# Screen ids: 0 title background; the course cards (slot order: TIME TRIAL / CHAMPIONSHIP, ARCADE,
+# ENDURANCE: each mode's distance, tools/gbmenus.py cards()); the language sign (cursor 0-5); the
 # OPTIONS sign per language (cursor on EXIT; cursor and values are patches); the racer select
 # background per language (racers: animated objects); the sign selects (signsel); the TIME OVER /
 # RETRY gradient (fall: the signs and the car are objects); last the intro sky.
 # (The GB challenge / TIME TRIAL course screens are gone: the sign selects replaced them.)
 LANGS = 6
-SHOTS = ['card%d' % k for k in range(9)] + ['lang%d' % L for L in range(LANGS)]
+SHOTS = ['card%s%d' % (m, k) for m in ('', 'A', 'E') for k in range(9)] + ['lang%d' % L for L in range(LANGS)]
 T_CARD = 1
-T_LANG = T_CARD + 9
+T_LANG = T_CARD + 27
 T_OPT = T_LANG + LANGS
 T_RS = T_OPT + LANGS
 RSB = 0x100000  # racer select RAM: scenery + road strips, then the current text, then cars/portraits
@@ -47,7 +48,9 @@ FIRST = [0, 7, 6]  # challenge -> its first course slot (FUN: Arkansas, SUPER: N
 # New York, CRAZY Oregon Michigan Hawaii (ARCADE races them in a row)
 CHSLOTS = [0, 3, 8, 7, 2, 4, 6, 5, 1]
 assert all(f in (-1, CHSLOTS[3 * c]) for c, f in enumerate(FIRST))
-CARDS = {k: T_CARD + k for k in range(9)}  # course slot -> screen id of its card
+# gbmenu MODE (0 ARCADE 1 ENDURANCE 2 CHAMPIONSHIP 3 TIME TRIAL) x 9 + course slot -> its card's screen
+# (CHAMPIONSHIP's courses are TIME TRIAL's roads: the same distances, the same cards)
+CARDS = [T_CARD + 9 * c + k for c in (1, 2, 0, 0) for k in range(9)]
 # ENDURANCE / CHAMPIONSHIP: their 1st course (then gbmenu endur / champ)
 MODESLOT = [0, 8, 6, 0]
 ENDSLOTS = [8, 0, 6, 3, 7, 5, 2, 4, 1]  # ENDURANCE's 9 courses in order (= tools/gbtracks.py ENDURE)
@@ -728,7 +731,7 @@ def apply(mods):
                 ROWSDATA=cart(sbunpack.pack(rows)), ROADTAB=cart(tab), NJ=nj, PMOD=p * 256, SPEED=SPEED,
                 GTAB=cart(gtab), GIDX=g0, NG=NG, GLOOP=GLOOP, FIRST=cart(struct.pack('>3h', *FIRST)),
                 CHSLOTS=cart(struct.pack('>9h', *CHSLOTS)),
-                CARDS=cart(struct.pack('>9h', *(CARDS.get(k, -1) for k in range(9)))),
+                CARDS=cart(struct.pack('>36h', *CARDS)),
                 P1LOW=144 << 14 | YPOS << 3 | 1, P2HI=p2 >> 32, P2HIT=(p2 | 1 << 47) >> 32,
                 P2LO=p2 & 0xffffffff, P3LO=HS | VS << 8 | VS << 16,
                 PODBG=cart(sbunpack.pack(pscr)), PODCH=cart(pchars), PODFONT=cart(pfont), BOXW=pbox, PLANGS=LANGS,
