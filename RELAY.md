@@ -1282,7 +1282,8 @@ Next steps (user's list 2026-11-29, in this order):
      not; road.s `hit` now blanks kind 2 (find + BLANK) before them (3 branches made long: out of
      range). Verified in Virtual Jaguar (CHAMPIONSHIP first race = slot 6, table 33, car held at
      GB x -48, GDB poll of the objects file): the rock at 2116 (type 98) -> BLANK 158 at the
-     contact, crash 427 as before. Shield case not run (same code path). arcade_check passes,
+     contact, crash 427 as before. Shield (GDB writes SHIELD 400 / SHKIND 11 each frame over
+     entries 1900-2200): the rock -> BLANK at the contact, no crash, speed kept. arcade_check passes,
      ROM 7ac187720c03.
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
