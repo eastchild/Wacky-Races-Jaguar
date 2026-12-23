@@ -21,7 +21,7 @@
 ; GB surfaces (01:63b1, player only: the GB's opponents are a convoy, see pack) and
 ; the ramp jump (01:538e, kind 9): see surf / ramp. Speeds: GB unit x SPK (Burnout's full ~3370 = the
 ; GB's ~488). Opponents' shots: see eshot (drawn by the missile entry while no missile flies).
-; Symbols: ROADS ITEMS OBJS BLANK EDGE8 NEXT MISST FIRECOL MXOFF CAR SURFS JUMPS J1 J2 DLIST
+; Symbols: ROADS ROADE (their end marks) ITEMS OBJS BLANK EDGE8 NEXT MISST FIRECOL MXOFF CAR SURFS JUMPS J1 J2 DLIST
 ; XCLUT HCRASH PBPOSE ENGT BOLTT PACKS DEPTHS TRACK GROUNDRAM.
 	.68000
 	.include	"ram.inc"
@@ -85,6 +85,7 @@ RCD	equ	VARS+172		; .w the rival's rest between two pursuits (GB C51D; HURT is +
 RCN	equ	VARS+174		; .w its pursuit frames (GB C51C)
 ESURF	equ	VARS+178		; .w surf -> engsp: 0 road, 1 river, 2 ice (GB C1E0 / 2), 3 bridge (capped)
 SREF	equ	VARS+180		; .w engsp: Burnout's top speed reached since the line (the pitch's cap)
+					; (+184 .. +187: late.s)
 GU	equ	EDGE8*256/88		; a GB lateral unit in racer +$28 units (20_tracks.py EDGE)
 GSTEP	equ	27			; position units per GB step (20_tracks.py STEP 0.85 entries)
 STV	equ	640			; lateral move per frame at full steering (measured at full speed)
@@ -111,13 +112,26 @@ CRASH	equ	RBASE+$6e		; crash timer
 road:	movem.l	d0-d7/a0-a6,-(sp)
 	tst.w	$c1ab0			; paused (Burnout's flag): the race stands still (opponents, items), drawn as it is
 	bne	.out
-	bsr	shade			; (here, not in mdraw: less VBlank work before the GPU restart; the GPU
+	move.w	STW,d0			; the start wipe (hud.s) past its first frames: all stands still, set up;
+	cmp.w	#8,d0			; the frame is full enough with it (over 1/60 s: the picture jumped)
+	bcs.s	.on
+	cmp.w	#STWOFF,d0
+	bne	.out
+	tst.w	TOUT			; the end's wipe: all stands still too (over 1/60 s, the picture jumped and
+	beq.s	.on			; the main program, starved, never left the race)
+	move.w	#-1,$c1b20		; Burnout's racers off, as before the start
+	clr.w	BOLTV
+	bsr	rules
+	bra	.out
+.on:	bsr	shade			; (here, not in mdraw: less VBlank work before the GPU restart; the GPU
 					; reads one frame's shading or the next's, ~2 entries apart: no seam)
 	move.w	BOLTN,BOLTV		; (items sets BOLTN)
 	clr.w	BOLTN
 	bsr	pack
 	bsr	sidx
 	lsl.w	#2,d0
+	lea	ROADE,a0
+	movea.l	(a0,d0.w),a2		; the end mark of this slot's table
 	lea	ROADS,a0
 	movea.l	(a0,d0.w),a0		; this slot's table
 	bsr	finish
@@ -158,10 +172,14 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	move.w	(sp)+,d1		; (the player's entry: .skip)
 	move.l	XLAT,PREVX
 	move.l	SPEED,LASTSP
-.skip:	cmp.w	(a0),d1			; next = first entry past the player
-	bcs.s	.set
-	addq.l	#8,a0
-	bra.s	.skip
+.skip:	move.l	a0,d2			; next = first entry past the player: from the end (the grid is there;
+	movea.l	a2,a0			; from the start: 0.8 ms a frame)
+.sk:	cmpa.l	d2,a0
+	beq.s	.set
+	cmp.w	-8(a0),d1
+	bcc.s	.set
+	subq.l	#8,a0
+	bra.s	.sk
 .run:	move.w	#1,MDRAW		; mdraw: the missile entry follows the car / the shot
 	move.w	LASTE,d2
 	sub.w	d1,d2
@@ -638,16 +656,13 @@ find:	move.w	4(a0),d0
 	adda.w	d0,a2
 	rts
 
-; a0 = the table: the FINISH banner (kind 6, the last entry, at n - 1 = right ahead of the grid) is
+; a0 = the table, a2 = its end mark: the FINISH banner (kind 6, the last entry, at n - 1 = right ahead of the grid) is
 ; blank before the line (the GB shows none at the start), its type after it
-finish:	movem.l	d0/a0,-(sp)
-	cmpi.w	#$ffff,(a0)
+finish:	movem.l	d0/a0/a2,-(sp)
+	cmpa.l	a0,a2
 	beq.s	.e
-.lp:	cmpi.w	#$ffff,8(a0)
-	beq.s	.fd
-	addq.l	#8,a0
-	bra.s	.lp
-.fd:	cmpi.b	#6,2(a0)
+	lea	-8(a2),a0
+	cmpi.b	#6,2(a0)
 	bne.s	.e
 	bsr.s	find
 	move.b	6(a0),d0
@@ -655,7 +670,7 @@ finish:	movem.l	d0/a0,-(sp)
 	bpl.s	.wr
 	move.b	#BLANK,d0
 .wr:	move.b	d0,2(a2)
-.e:	movem.l	(sp)+,d0/a0
+.e:	movem.l	(sp)+,d0/a0/a2
 	rts
 
 ; a0 = the table: every object's type back
@@ -1269,7 +1284,8 @@ missile: subq.w	#1,MT
 ; ISR, before it restarts the GPU ($8b1e, 50_road.py): the GPU walks the objects file while road runs
 ; (its flag $c1b3c, waited for at $8ba8, is set BEFORE its walk), and entries swapped under it showed
 ; the missile twice or not at all (doubled, blinking).
-mdraw:	tst.w	RESULT			; TTF: 0 until the start, then +1 per VBlank until the result
+mdraw:	jsr	GSTOP			; (late.s) the GPU stopped, then the instruction the jsr replaced
+	tst.w	RESULT			; TTF: 0 until the start, then +1 per VBlank until the result
 	bne.s	.ck
 	tst.w	$c1b1e			; start not given (or the race over: kept)
 	beq.s	.inc
@@ -1286,8 +1302,7 @@ mdraw:	tst.w	RESULT			; TTF: 0 until the start, then +1 per VBlank until the res
 	movem.l	d0-d7/a0-a4,-(sp)
 	bsr.s	.draw
 	movem.l	(sp)+,d0-d7/a0-a4
-.idle:	move.l	#$4080,$f02100		; the instruction the jsr replaced
-	rts
+.idle:	rts
 .draw:	lea	OBJS,a2
 	move.w	MOFF,d6
 	moveq	#0,d7			; before the line: at the file's start

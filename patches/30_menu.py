@@ -373,7 +373,10 @@ def racers(d):
 
 def road(d):
     """-> (rows blob: P rows of 88 16 bpp px, shoulders 0 = transparent; P; table per Jaguar road line:
-    word entry base (x256, mod P), long phrase-1 high part, longs phrase-1 low, phrase 2, phrase 3)."""
+    word entry base (x256, mod P), long phrase-1 high part, longs phrase-1 low, phrase 2, phrase 3; before
+    each group of 8 lines, its rows - 1 and 3 branch objects (below it: the overlay, above it: the next
+    group), else the OP reads all the rows at every line: no time left for the 68000 (frames missed) nor
+    for the overlay beside the road); the groups)."""
     ns = {'ROOT': ROOT, 'asm': None, 'put': None, 'cart': None, 'ORIG_ROM': None, 'RACERS': 7, '__name__': 'x'}
     exec(compile(open(os.path.join(ROOT, 'patches', '20_tracks.py')).read(), '20_tracks.py', 'exec'), ns)
     p, trows = ns['roadtex'](0)
@@ -388,17 +391,25 @@ def road(d):
     yg, xc = my - mw / a, sum(cs) / len(cs)
     tab = b''
     lines = range(round(LINE0 + YS * G0), round(LINE0 + YS * 144))
-    for i, j in enumerate(lines):
-        y = (j + 0.5 - LINE0) / YS
-        hs = max(1, min(255, round(a * (y - yg) * XS * 32 / 76)))
-        xpos = round(XPOS + XS * xc - 44 * hs / 32) & 0xfff
-        e = (ns['BK'] / (ns['BHS'] * (y - yg) / (143 - yg)) - ns['BD0'] - 16) / 32
-        link = (LIST + 32 * (i + 2)) >> 3
-        p2 = xpos | 4 << 12 | 1 << 15 | 22 << 18 | 22 << 28 | 1 << 47  # 16 bpp, 22 phrases, TRANS
-        tab += struct.pack('>HIIIII', int(e * 256) % (p * 256), link >> 8,
-                           (link & 0xff) << 24 | 1 << 14 | (2 + 2 * j) << 3 | 1, p2 >> 32, p2 & 0xffffffff,
-                           hs | 0x20 << 8 | 0x20 << 16)
-    return rows, p, tab, len(lines)
+    groups = [lines[i:i + 8] for i in range(0, len(lines), 8)][::-1]  # the nearest (widest) rows first
+    slot = lambda n: (LIST + 32 * n) >> 3
+    over, n = slot(1 + len(lines) + len(groups)), 1  # the overlay's slot; the next one
+    bra = lambda yp, cc, link: struct.pack('>Q', link << 24 | cc << 14 | yp << 3 | 3)
+    for g in groups:
+        tab += struct.pack('>H', len(g) - 1) + bra(3 + 2 * g[-1], 2, over) + bra(1 + 2 * g[0], 1, slot(n + 1 + len(g))) + \
+            bra(0x7ff, 0, slot(n + 1))
+        n += 1
+        for j in g:
+            y = (j + 0.5 - LINE0) / YS
+            hs = max(1, min(255, round(a * (y - yg) * XS * 32 / 76)))
+            xpos = round(XPOS + XS * xc - 44 * hs / 32) & 0xfff
+            e = (ns['BK'] / (ns['BHS'] * (y - yg) / (143 - yg)) - ns['BD0'] - 16) / 32
+            n += 1
+            p2 = xpos | 4 << 12 | 1 << 15 | 22 << 18 | 22 << 28 | 1 << 47  # 16 bpp, 22 phrases, TRANS
+            tab += struct.pack('>HIIIII', int(e * 256) % (p * 256), slot(n) >> 8,
+                               (slot(n) & 0xff) << 24 | 1 << 14 | (2 + 2 * j) << 3 | 1, p2 >> 32, p2 & 0xffffffff,
+                               hs | 0x20 << 8)  # REMAINDER 0: one line (1.0: two)
+    return rows, p, tab, len(groups)
 
 
 # GB end-of-race podium (tools/gbpodium.py, GB 02:724e): background, the 3 racers (GB id I at place P:
@@ -732,7 +743,7 @@ def apply(mods):
                 GTAB=cart(gtab), GIDX=g0, NG=NG, GLOOP=GLOOP, FIRST=cart(struct.pack('>3h', *FIRST)),
                 CHSLOTS=cart(struct.pack('>9h', *CHSLOTS)),
                 CARDS=cart(struct.pack('>36h', *CARDS)),
-                P1LOW=144 << 14 | YPOS << 3 | 1, P2HI=p2 >> 32, P2HIT=(p2 | 1 << 47) >> 32,
+                P1LOW=143 << 14 | YPOS << 3 | 1, P2HI=p2 >> 32, P2HIT=(p2 | 1 << 47) >> 32,
                 P2LO=p2 & 0xffffffff, P3LO=HS | VS << 8 | VS << 16,
                 PODBG=cart(sbunpack.pack(pscr)), PODCH=cart(pchars), PODFONT=cart(pfont), BOXW=pbox, PLANGS=LANGS,
                 PODMSG=cart(struct.pack('>%dI' % len(pmsgs), *(cart(t) for t in pmsgs))),

@@ -57,30 +57,33 @@ def wipe(p1, p2):
     fade = [[min(248, c + 8 * ((61 - f) // 2)) for c in (dk + lt)] for f in range(11, 62)]
     st = [struct.pack('>HHH', XPOS, rgb16(c[:3]), rgb16(c[3:])) for c in fade]
     st += [struct.pack('>HHH', XPOS + round(e * HS / 32), rgb16(dk), rgb16(lt)) for e in range(1, 159)]
-    w0 = (WB >> 3) << 43 | (STOP >> 3) << 24 | WH << 14 | YPOS << 3 | 1
+    wb = cart(bits)  # (shown from the cart)
+    w0 = (wb >> 3) << 43 | (STOP >> 3) << 24 | WH - 1 << 14 | YPOS << 3 | 1
     w1 = 1 << 15 | 3 << 18 | 3 << 28 | (240 >> 1) << 38  # 1 bpp, 3 phrases, INDEX: CLUT 240 / 241
-    o0 = (HB >> 3) << 43 | (WOBJ >> 3) << 24 | 48 << 14 | YPOS << 3 | 1
-    return dict(WBIT=cart(bits), WBLEN=len(bits), WB=WB, WOBJ=WOBJ, WIPET=cart(tab), WIPES=cart(b''.join(st)), NST=len(st),
+    o0 = (HB >> 3) << 43 | (WOBJ >> 3) << 24 | 47 << 14 | YPOS << 3 | 1
+    return dict(WOBJ=WOBJ, WIPET=cart(tab), WIPES=cart(b''.join(st)), NST=len(st),
                 WOT=cart(struct.pack('>QQQ', w0, w1, p2)), OBJ3=cart(struct.pack('>QQQ', o0, p1, p2)),
                 WOF=cart(struct.pack('>QQQ', w0, w1 | (ICON >> 1) - (240 >> 1) << 38, p2)), WXFULL=XPOS)
 
 
 def countdown(cd, ims, cm):
-    """GB countdown symbols for hud.s: CDIMG (12 bytes per image: data, width, height, offset in
-    CDB), CDSEQ (image or -1 per frame), NCD, CDGO, OBJ2 (the HUD object linked to CDOBJ), CDOT (CDOBJ:
-    CDW x CDH 8 bpp at the GB place, same scale as the HUD)."""
+    """GB countdown symbols for hud.s: CDIMG (per image its CDOBJ, 24 bytes: 8 bpp in the cart at the GB
+    place, same scale as the HUD), CDSEQ (image or -1 per frame), NCD, CDGO, OBJ2 (the HUD object
+    linked to CDOBJ)."""
+    p2 = HS | VS << 8 | VS << 16
     recs = b''
     for (x, y), im in zip(cd['frames'], ims):
-        data = bytes(cm[c[:3]] if c[3] else 0 for c in im.getdata())
-        recs += struct.pack('>IHHHH', cart(data), im.width, im.height, (y - CDY) * CDW + x - CDX, 0)
-    p0 = (HB >> 3) << 43 | (CDOBJ >> 3) << 24 | 48 << 14 | YPOS << 3 | 1
+        w = -(-im.width // 8) * 8
+        box = Image.new('RGBA', (w, im.height))
+        box.paste(im, (0, 0))
+        a = cart(bytes(cm[c[:3]] if c[3] else 0 for c in box.getdata()))
+        q0 = (a >> 3) << 43 | (STOP >> 3) << 24 | im.height - 1 << 14 | (YPOS + 2 * round(y * VS / 32)) << 3 | 1
+        q1 = (XPOS + round(x * HS / 32)) & 0xfff | 3 << 12 | 1 << 15 | (w // 8) << 18 | (w // 8) << 28 | 1 << 47
+        recs += struct.pack('>QQQ', q0, q1, p2)
+    p0 = (HB >> 3) << 43 | (CDOBJ >> 3) << 24 | 47 << 14 | YPOS << 3 | 1
     p1 = XPOS | 3 << 12 | 1 << 15 | 20 << 18 | 20 << 28 | 1 << 47
-    p2 = HS | VS << 8 | VS << 16
-    q0 = (CDB >> 3) << 43 | (STOP >> 3) << 24 | CDH << 14 | (YPOS + 2 * round(CDY * VS / 32)) << 3 | 1
-    q1 = (XPOS + round(CDX * HS / 32)) | 3 << 12 | 1 << 15 | (CDW // 8) << 18 | (CDW // 8) << 28 | 1 << 47
     return dict(CDIMG=cart(recs), CDSEQ=cart(bytes(v & 0xff for v in cd['seq'])), NCD=len(cd['seq']), CDGO=cd['go'],
-                OBJ2=cart(struct.pack('>QQQ', p0, p1, p2)), CDOT=cart(struct.pack('>QQQ', q0, q1, p2)),
-                CDB=CDB, CDOBJ=CDOBJ, CDW=CDW, CDH=CDH)
+                OBJ2=cart(struct.pack('>QQQ', p0, p1, p2)), CDB=CDB, CDOBJ=CDOBJ)
 
 
 import gbrace
@@ -109,7 +112,7 @@ def bolt(white, p2):
         x0, y0 = at[str(v)]
         for k in (1, 2, 3):
             x = x0 + place[k - 1] - place[0]
-            q0 = (a >> 3) << 43 | (STOP >> 3) << 24 | im.height << 14 | (YPOS + 2 * round(y0 * VS / 32)) << 3 | 1
+            q0 = (a >> 3) << 43 | (STOP >> 3) << 24 | im.height - 1 << 14 | (YPOS + 2 * round(y0 * VS / 32)) << 3 | 1
             q1 = (XPOS + round(x * HS / 32)) | 3 << 12 | 1 << 15 | (w // 8) << 18 | (w // 8) << 28 | 1 << 47
             bot[3 + v * k] = struct.pack('>QQQ', q0, q1, p2)
     assert len(img) <= CDW * CDH and len(img) % 4 == 0, len(img)
@@ -132,7 +135,7 @@ def places(cm, p2):
                               for i in range(w)) for j in range(im.height))
         q1 = (XPOS + round(x * HS / 32)) | 3 << 12 | 1 << 15 | (w // 8) << 18 | (w // 8) << 28 | 1 << 47
         for link in (STOP, WOBJ):
-            q0 = (a >> 3) << 43 | (link >> 3) << 24 | im.height << 14 | (YPOS + 2 * round(y * VS / 32)) << 3 | 1
+            q0 = (a >> 3) << 43 | (link >> 3) << 24 | im.height - 1 << 14 | (YPOS + 2 * round(y * VS / 32)) << 3 | 1
             q = struct.pack('>QQQ', q0, q1, p2)
             pot, potw = (pot + q, potw) if link == STOP else (pot, potw + q)
     assert len(img) <= CDW * CDH and len(img) % 4 == 0, len(img)
@@ -213,7 +216,9 @@ def apply(mods):
     posn, poss = [tile(px) for px in h['posn']], [tile(px) for px in h['poss']]
     first, last = [tile(px) for px in h['first']], [tile(px) for px in h['last']]
     postab = first + [t for n in range(2, 8) for t in (posn[n - 1], poss[7])] + last  # 1 .. 8
-    p0 = (HB >> 3) << 43 | (STOP >> 3) << 24 | 48 << 14 | YPOS << 3 | 1  # scaled bitmap, 48 rows
+    # scaled bitmap, 48 rows: HEIGHT = rows - 1 (all of them here: the OP still shows the line where it
+    # reaches 0, jagemu; not in VJ: a line of the bytes after the bitmap)
+    p0 = (HB >> 3) << 43 | (STOP >> 3) << 24 | 47 << 14 | YPOS << 3 | 1
     p1 = XPOS | 3 << 12 | 1 << 15 | 20 << 18 | 20 << 28 | 1 << 47  # 8 bpp, 20 phrases, transparent
     p2 = HS | VS << 8 | VS << 16
     syms = dict(OBJ=cart(struct.pack('>QQQ', p0, p1, p2)), PALS=cart(pals), SLIST=longs(slist), FACES=longs(faces),
@@ -225,7 +230,7 @@ def apply(mods):
                 ITEMT=longs(itiles), ICOLS=cart(struct.pack('>32H', *(rgb16(c) for c in icols))),
                 **countdown(cd, cdims, {**cmap, **{c: ICON + i for i, c in enumerate(cdown)}}), **wipe(p1, p2),
                 **bolt(cmap[(248, 248, 248)], p2), **places(cmap, p2))
-    code = cart(asm('hud.s', RBASE=RBASE, **syms))
+    code = ramcode(asm('hud.s', RBASE=RBASE, **syms))
     race_start(m, code + 4)
     assert m[0xc268 - 0x8000:0xc26e - 0x8000] == bytes.fromhex('2c79000c1ae0')  # movea.l $c1ae0,a6
     put(m, 0xc268, struct.pack('>HI', 0x4ef9, code))  # jmp hud (it jumps back to $c26e)

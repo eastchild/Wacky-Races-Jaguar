@@ -4,8 +4,8 @@
 ; 241-255, LINK = STOP) instead. hud runs every frame (jmp from the start of the 68000 HUD update
 ; $c268): SRC, the colours, and the bitmap: static part (BONUS, unit) when the racer/unit changes,
 ; the portrait's face, POS, TIME, speed and the LAP ring (race progress) when they change. Symbols from
-; 40_hud.py: OBJ OBJ3 WOT WOF WXFULL WOBJ WB WBIT WBLEN WIPET PALS SLIST FACES POSTAB NTAB STAB TENS UNITS SPD RINGTAB TSTART KMHK ITEMT ICOLS TTDIG TTCOL, WIPES NST, countdown: CDIMG
-; CDSEQ NCD CDGO OBJ2 CDOT CDB CDOBJ CDW CDH, lightning: BIMG BLEN BOT BCOL, place at the line: PIMG PLEN
+; 40_hud.py: OBJ OBJ3 WOT WOF WXFULL WOBJ WIPET PALS SLIST FACES POSTAB NTAB STAB TENS UNITS SPD RINGTAB TSTART KMHK ITEMT ICOLS TTDIG TTCOL, WIPES NST, countdown: CDIMG
+; CDSEQ NCD CDGO OBJ2 CDB CDOBJ, lightning: BIMG BLEN BOT BCOL, place at the line: PIMG PLEN
 ; POT POTW.
 	.68000
 	.include	"ram.inc"
@@ -102,10 +102,18 @@ wt:	movem.l	d0/a0-a1,-(sp)
 	rts
 ; GB start countdown (40_hud.py race_start: replaces Burnout's "ready, set, go" at $8668): CDF = 0,
 ; then the race waits until hud has shown CDGO frames of it (the GB's start)
-cdstart: jsr	$8ae6			; one frame, until the GB's start wipe is over (hud: STW)
+cdstart: movem.l	d0-d7/a0-a3,-(sp)
+	bsr	sig			; the HUD's static part here, under the wipe: 11 ms, too long for the ISR
+	movem.l	(sp)+,d0-d7/a0-a3
+.wp:	jsr	$8ae6			; one frame, until the GB's start wipe is over (hud: STW)
 	cmp.w	#NST,STW
-	bcs.s	cdstart
+	bcs.s	.wp
 	move.w	#-2,CDV
+	lea	CDIMG,a0		; CDOBJ a valid object: linked a frame before olp fills it, else the OP
+	lea	CDOBJ,a1		; ran away from its link, 0
+	moveq	#5,d0
+.c:	move.l	(a0)+,(a1)+
+	dbra	d0,.c
 	clr.w	CDF
 .wt:	jsr	$8ae6			; one frame
 	cmp.w	#CDGO,CDF
@@ -119,21 +127,18 @@ LSEC	equ	SIG+14			; race clock seconds counted
 LLAP	equ	SIG+16			; player's laps counted
 ITEMV	equ	SIG+18			; item icon shown
 FACEV	equ	SIG+22			; portrait shown: face | shaken << 8
-CDV	equ	SIG+28			; countdown image in CDB (-1 none)
+CDV	equ	SIG+28			; what CDB holds: $100 the bolts, $200 the places
 LAP	equ	RBASE+$66		; player (racer 0; RBASE: 90_racers.py) +$66: lap, -1 before the line, then 0..
 DIST	equ	RBASE+$24		; +$24: distance in the lap (lap length $20c4)
 SPEED	equ	RBASE+$0c		; +$0c
 
 hud:	movem.l	d0-d7/a0-a5,-(sp)
 	lea	OBJ,a0
-	cmp.w	#NCD,CDF		; countdown: the HUD object links to CDOBJ (rewritten too: the OP
-	bcc.s	.bo			; changes scaled objects)
+	cmp.w	#NCD,CDF		; countdown: the HUD object links to CDOBJ, its image
+	bcc.s	.bo
 	clr.w	BPEND			; (a bolt left by the last race)
-	lea	CDOT,a2
-	lea	CDOBJ,a1
-	moveq	#5,d0
-.c2:	move.l	(a2)+,(a1)+
-	dbra	d0,.c2
+	bsr	count
+	bmi.s	.o
 	lea	OBJ2,a0
 	bra.s	.o
 .bo:	bsr	plc			; the line passed in places 1-3: the GB's "1ST" / "2ND" / "3RD"
@@ -164,7 +169,6 @@ hud:	movem.l	d0-d7/a0-a5,-(sp)
 	subq.w	#1,WFUL
 	bra.s	.nw
 .up:	bsr	update
-	bsr	count
 .nw:	movem.l	(sp)+,d0-d7/a0-a5
 	movea.l	$c1ae0,a6		; the instruction replaced at $c268
 	jmp	$c26e
@@ -187,8 +191,7 @@ cover:	bsr.s	lost
 	tst.b	d0
 .e:	rts
 
-; the GB's wipes (40_hud.py): WB (1 bpp 192x144, its 32 px pattern; CLUT 240 dark, 241 light; copied
-; from WBIT at the first frame) at the table's x, linked after the HUD (OBJ3 -> WOBJ, rewritten every
+; the GB's wipes (40_hud.py): a 1 bpp 192x144 bitmap in the cart (its 32 px pattern; CLUT 240 dark, 241 light) at the table's x, linked after the HUD (OBJ3 -> WOBJ, rewritten every
 ; frame: the OP changes scaled objects), its colours per frame (after update). At the race's start
 ; (STW < NST, gbmenu's go): WIPES, the pattern fades in from white then slides off to the right. Race
 ; lost (road.s TOUT frames, then it is left): WIPET, to the TIME OVER / RETRY sign (tools/gbmenus.py wipe)
@@ -197,6 +200,9 @@ wipe:	move.w	STW,d0
 	bcc.s	.lo
 	addq.w	#1,STW
 	lea	WIPES,a2
+	cmp.w	#NST-1,d0
+	bne.s	.f
+	move.w	#STWOFF,STW		; over (road.s)
 	bra.s	.f
 .lo:	move.w	TOUT,d0
 	subq.w	#1,d0
@@ -204,14 +210,7 @@ wipe:	move.w	STW,d0
 	bcs.s	.in
 	move.w	#WIPEN-1,d0
 .in:	lea	WIPET,a2
-.f:	tst.w	d0
-	bne.s	.c
-	lea	WBIT,a0
-	lea	WB,a1
-	move.w	#WBLEN/4-1,d1
-.cb:	move.l	(a0)+,(a1)+
-	dbra	d1,.cb
-.c:	mulu	#6,d0
+.f:	mulu	#6,d0
 	adda.l	d0,a2
 	lea	WOT,a0			; WOBJ and its colours staged for olp (the next ISR's start)
 	lea	WSTG,a1
@@ -258,32 +257,46 @@ update:	move.w	$214e.w,d0		; this racer's colours (Burnout loads entries 241-255
 	lsl.w	#2,d0
 	lea	ICOLS,a0
 	move.l	(a0,d0.w),$f005fc
-	moveq	#0,d0
+	bsr	sig			; (drawn by cdstart, unless the race has none)
+	bne.s	.e
+	moveq	#0,d7			; one value redrawn a frame (tile sets d7), the others at the next
+	bsr	face			; ones: all at once, the frame did not fit in 1/60 s
+	tst.w	d7
+	bne.s	.e
+	tst.w	$2152.w			; TIME TRIAL: its clock, no POS / TIME (GB)
+	bne.s	.ps
+	bsr	ttime
+	bra.s	.nt
+.ps:	cmp.w	#2,$2152.w		; ENDURANCE, CHAMPIONSHIP: no TIME (GB)
+	bcc.s	.po
+	bsr	time
+	tst.w	d7
+	bne.s	.e
+.po:	bsr	pos
+.nt:	tst.w	d7
+	bne.s	.e
+	bsr	item
+	tst.w	d7
+	bne.s	.e
+	bsr	ring
+	tst.w	d7
+	beq	speed
+.e:	rts
+
+; this racer's / unit's static part not drawn yet (Z clear): clear the bitmap, draw its tiles (SLIST),
+; redraw every value
+sig:	moveq	#0,d0
 	move.w	$214e.w,d0
 	lsl.w	#8,d0
 	or.b	$2145.w,d0		; speed unit (gbmenu SPDU: 0 km/h, 1 mph)
 	or.l	#$48550000,d0
 	cmp.l	SIG,d0
-	beq.s	.dyn
+	beq.s	.r
 	move.l	d0,SIG
-	bsr	static
-.dyn:	bsr	face
-	bsr	item
-	tst.w	$2152.w			; TIME TRIAL: its clock, no POS / TIME (GB)
-	bne.s	.ps
-	bsr	ttime
-	bra.s	.nt
-.ps:	bsr	pos
-	cmp.w	#2,$2152.w		; ENDURANCE, CHAMPIONSHIP: no TIME (GB)
-	bcc.s	.nt
-	bsr	time
-.nt:	bsr	speed
-	bra	ring
-
-; clear the bitmap, draw this racer's / unit's static tiles (SLIST), redraw every value
-static:	lea	HB,a0
+	lea	HB,a0
 	move.w	#7680/4-1,d1
-.cl:	clr.l	(a0)+
+	moveq	#0,d0
+.cl:	move.l	d0,(a0)+
 	dbra	d1,.cl
 	moveq	#-1,d0
 	move.w	d0,ITEMV
@@ -303,7 +316,8 @@ static:	lea	HB,a0
 	move.w	(a3)+,d1
 	bsr	tile
 	dbra	d3,.t
-	rts
+	moveq	#1,d0
+.r:	rts
 
 ; the portrait (GB 2e:70c2, every other frame there): face 0 places 1-3 (ENDURANCE: 1st only; TIME
 ; TRIAL: alone, 1st), 1 4th and below, 2 the last (of LEFT in ENDURANCE) or hit (HURT, road.s: 240
@@ -649,39 +663,21 @@ place:	cmp.w	#$200,CDV
 	move.w	#1,BPEND
 	rts
 
-; countdown frame CDF (then CDF + 1): CDSEQ's image (CDIMG: data, width, height, offset) into CDB
+; countdown frame CDF (then CDF + 1): CDSEQ's image -> BSTG (CDOBJ for olp); N set: none
 count:	move.w	CDF,d0
-	cmp.w	#NCD,d0
-	bcc.s	.e
 	addq.w	#1,CDF
 	lea	CDSEQ,a0
 	move.b	(a0,d0.w),d0
 	ext.w	d0
-	cmp.w	CDV,d0
-	beq.s	.e
-	move.w	d0,CDV
-	lea	CDB,a1
-	move.w	#CDW*CDH/4-1,d1
-.cl:	clr.l	(a1)+
-	dbra	d1,.cl
-	tst.w	d0
 	bmi.s	.e
-	mulu	#12,d0
-	lea	CDIMG,a0
-	adda.w	d0,a0
-	movea.l	(a0)+,a2
-	move.w	(a0)+,d2
-	move.w	(a0)+,d3
-	lea	CDB,a1
-	adda.w	(a0),a1
-	subq.w	#1,d3
-.r:	move.w	d2,d5
-	subq.w	#1,d5
-	movea.l	a1,a3
-.pp:	move.b	(a2)+,(a3)+
-	dbra	d5,.pp
-	lea	CDW(a1),a1
-	dbra	d3,.r
+	mulu	#24,d0
+	lea	CDIMG,a2
+	adda.w	d0,a2
+	lea	BSTG,a1
+	moveq	#5,d0
+.c:	move.l	(a2)+,(a1)+
+	dbra	d0,.c
+	move.w	#1,BPEND
 .e:	rts
 
 ; LAP ring: race progress, 40 frames: ((lap + distance / lap length) * 40) / laps
@@ -731,6 +727,7 @@ ring:	moveq	#0,d0
 
 ; a1 = 8x16 tile (bytes), d0 = GB x, d1 = GB y (>= -15, rows above 0 skipped): opaque copy
 tile:	lea	HB,a2
+	moveq	#1,d7			; (update: drawn)
 	moveq	#15,d2
 	tst.w	d1
 	bpl.s	.yy
@@ -742,6 +739,13 @@ tile:	lea	HB,a2
 .yy:	mulu	#160,d1
 	add.w	d0,d1
 	adda.l	d1,a2
+	btst	#0,d1
+	bne.s	.rw
+.rl:	move.l	(a1)+,(a2)+		; even x
+	move.l	(a1)+,(a2)+
+	lea	152(a2),a2
+	dbra	d2,.rl
+	rts
 .rw:	move.b	(a1)+,(a2)+
 	move.b	(a1)+,(a2)+
 	move.b	(a1)+,(a2)+

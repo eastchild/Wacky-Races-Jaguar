@@ -67,13 +67,13 @@ def songs(d, names):
     return cart(t)
 
 
-def ghx(bank, waves, nw):
+def ghx(bank, waves, nw, place):
     """-> cart address of the 68000 GHX driver of GB bank $20 / $21 (src/gbapu.s: +0 init, +4 frame,
     +8 save, +12 reset), cart address of the bank's image (the driver's a4 + $4000)."""
     b = open(gbrace.ROM, 'rb').read()[bank * 0x4000:(bank + 1) * 0x4000]
     src = os.path.join(ROOT, 'build', 'ghx%x.s' % bank)
     open(src, 'w').write(ghx68.source(b))
-    return cart(asm(src, WAVES=waves, NW=nw)), cart(b)
+    return place(asm(src, WAVES=waves, NW=nw)), cart(b)
 
 
 def apply(mods):
@@ -112,16 +112,17 @@ def apply(mods):
     waves = cart(wave)  # the driver's wave RAM loads -> sel (src/gbapu.s apuwave)
     tunes = [int(x) for x in re.search(r'^TUNES:\s+dc\.b\s+([\d,]+)', open(os.path.join(ROOT, 'src', 'music.s')).read(), re.M)[1].split(',')]
     assert tunes == gbmusic.SONGS, tunes
-    # race: first in the $c268 chain (jmp road.s, 50_road.py), after the ISRs' GPU restart ($8b3c /
-    # $8f8c): before it (in the jsr at $8b1e / $8f6e), its varying time moved the line the GPU raster
-    # ISR starts counting from: the road shook by a line at rest, the gap under the horizon grew
-    assert m[0xc268 - 0x8000:0xc26a - 0x8000] == bytes.fromhex('4ef9')
-    road = struct.unpack('>I', m[0xc26a - 0x8000:0xc26e - 0x8000])[0]
-    g, gb = ghx(0x20, waves, nw)
-    code = cart(asm('music.s', MENU=0, GHX=g, GBANK=gb, MDRAW=road, RBASE=RBASE,
+    # race: called at the end of the VBlank ISR (late.s + 24), interruptible: in it, the frame did not fit
+    # in 1/60 s on a real bus
+    jmp, late = struct.unpack('>HI', m[0x8cb2 - 0x8000:0x8cb8 - 0x8000])  # jmp late + 20 (50_road.py)
+    assert jmp == 0x4ef9
+    g, gb = ghx(0x20, waves, nw, ramcode)
+    code = ramcode(asm('music.s', MENU=0, GHX=g, GBANK=gb, RBASE=RBASE,
                     SFXS=songs(d, ['sfx%d' % s if s in SFX else None for s in range(max(SFX) + 1)]),
                     ETAB=cart(open(os.path.join(d, 'engines.bin'), 'rb').read()), **data))
-    put(m, 0xc26a, struct.pack('>I', code))
+    o = late + 4 - RAMCODE[0]
+    assert RAMCODE[1][o:o + 4] == bytes(4)
+    RAMCODE[1][o:o + 4] = struct.pack('>I', code)
     ram = open(os.path.join(ROOT, 'src', 'ram.inc')).read()
     rmv, rghx = (int(re.search(r'^%s\s+equ\s+\$([0-9a-f]+)' % k, ram, re.M)[1], 16) for k in ('RMV', 'RGHX'))
     assert rghx + 512 <= rmv and rmv + 52 <= RAREA, (hex(rghx), hex(rmv))
@@ -140,7 +141,7 @@ def apply(mods):
     t = mods[TITLE]
     j, gbmenu = struct.unpack('>HI', t[0x846e - 0x8000:0x8474 - 0x8000])  # jmp gbmenu (30_menu.py)
     assert j == 0x4ef9
-    g, gb = ghx(0x21, waves, nw)
+    g, gb = ghx(0x21, waves, nw, cart)
     mcode = cart(asm('music.s', MENU=1, GHX=g, GBANK=gb, DSPIMG=cart(img), DSPLEN=len(img),
                      GBMENU=gbmenu, RBASE=RBASE, **data,
                      SFXS=songs(d, ['msfx%d' % s if s in gbmusic.MSFX else None for s in range(max(gbmusic.MSFX) + 1)])))
@@ -154,4 +155,8 @@ def apply(mods):
     put(t, 0xa428, bytes.fromhex('7001'))
     assert t[0xa472 - 0x8000:0xa476 - 0x8000].hex() == '6100f9c6'  # bsr.w $9e3a
     put(t, 0xa472, bytes.fromhex('4e714e71'))
+    # ... and its restore of the sample table $1ffc00 that $9e3a saved ($ac130: never written now, so
+    # the race read its engine sample through old RAM: hang at the start when RAM is not zero)
+    assert t[0xa51e - 0x8000:0xa520 - 0x8000].hex() == '6716'  # beq $a536
+    put(t, 0xa51e, b'\x60')  # bra
     print('60_music: GB sound driver on the 68000 (banks $20, $21), %d waves, cart up to %06x' % (nw, mcode))

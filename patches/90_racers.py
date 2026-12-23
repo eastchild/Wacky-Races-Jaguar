@@ -49,17 +49,24 @@ def apply(mods):
                     gd += 1
     print('90_racers: %d 68000 operands, %d GPU/DSP movei moved to $%x (%d left to earlier patches)' % (done, gd, RBASE, skipped))
     assert done == 252 and gd == 4, (done, gd)  # 253 operands in the listing ($a680: under 40_hud's bra.w); GPU 1P x2, 2P x2
-    # the module entry: clear the new array, then the instruction replaced (move.w $20ae.w,$6e4be.l)
+    # the module entry: clear the new array, road.s's variables (ram.inc RVARS) .. hud.s's BPEND, hud.s's
+    # WSTG .. WFUL (never set before use: a ghost shot crashed an opponent at the first start on a RAM
+    # that is not zero at power-on: jagemu, the console), copy the race's code to RAM (build.py ramcode), then the
+    # instruction replaced (move.w $20ae.w,$6e4be.l)
     assert m[0:8] == bytes.fromhex('33f820ae0006e4be')
-    stub = cart(bytes.fromhex('48e78080')  # movem.l d0/a0,-(sp)
-                + struct.pack('>HIHH', 0x41f9, RBASE, 0x303c, NEW_N * SIZE // 4 - 1)  # lea RBASE,a0 / move.w #n-1,d0
-                + bytes.fromhex('4298' '51c8fffc')  # .c: clr.l (a0)+ / dbra d0,.c
-                + bytes.fromhex('4cdf0101' '33f820ae0006e4be' '4e75'))  # movem.l (sp)+,d0/a0 / the original / rts
+    stub = cart(bytes.fromhex('48e780c0')  # movem.l d0/a0-a1,-(sp)
+                + b''.join(struct.pack('>HIHH', 0x41f9, at, 0x303c, n // 4 - 1)  # lea at,a0 / move.w #n/4-1,d0
+                           + bytes.fromhex('4298' '51c8fffc')  # .c: clr.l (a0)+ / dbra d0,.c
+                           for at, n in ((RBASE, NEW_N * SIZE), (0x161e20, 0x11c), (0x163c80, 0x24)))
+                + struct.pack('>HIHIHH', 0x41f9, cart(bytes(RAMCODE[1])), 0x43f9, RAMCODE[0], 0x303c, len(RAMCODE[1]) // 4 - 1)
+                + bytes.fromhex('22d8' '51c8fffc')  # .m: move.l (a0)+,(a1)+ / dbra d0,.m
+                + bytes.fromhex('4cdf0301' '33f820ae0006e4be' '4e75'))  # movem.l (sp)+,d0/a0-a1 / the original / rts
+    RAMCODE[2] = 0  # copied: no more ramcode() after this
     m[0:8] = struct.pack('>HI', 0x4eb9, stub) + bytes.fromhex('4e71')  # jsr stub / nop
     # 8 racers (Burnout races 7): the count and the 7-racer loops / tables. Left at 7: the engine
     # sounds ($e0b2: DSP voices 10-16, the next one is another sound; shortcut: racer 7 is silent,
     # a voice to free if it matters), the CLUT flash ($9dc6, $9ef6 / $9eda: entries 13-14, unused
-    # by the 2 bpp cars), Burnout's HUD map dots ($edb6) and place graphic ($d85e: hidden by the GB HUD)
+    # by the 2 bpp cars), Burnout's HUD map dots ($edb6: hidden by the GB HUD)
     def word(a, old, new):
         o = a - 0x8000
         assert m[o:o + len(old) // 2].hex() == old, hex(a)
@@ -67,6 +74,9 @@ def apply(mods):
     word(0x828a, '33fc00060006e4c0', '33fc00070006e4c0')  # move.w #6,$6e4c0: opponents (GPU loops too)
     for a in (0x998e, 0xbf18, 0xd83e):  # moveq #6,d7: line crossing, grid, the player's place $6e4c2
         word(a, '7e06', '7e07')
+    # Burnout's place graphic (hidden by the GB HUD) off, the place $6e4c2 kept: its tables have 7
+    # entries, place 8 jumped to $b84e75, odd: a 68000 address error at each start (not in VJ)
+    word(0xd85e, '3c390006e4c2', '4e750006e4c2')  # rts
     word(0xbe42, '7006', '7007')  # race-start init (speeds $c0b0: 8 words per course, the 8th = the 7th)
     word(0x9d6a, '7e02', '7e03')  # pace of the last racers: 4-6 -> 4-7
     word(0x9de0, '3e390006e4c0', '7e064e714e71')  # the CLUT flash: racers 0-6 (moveq #6,d7)

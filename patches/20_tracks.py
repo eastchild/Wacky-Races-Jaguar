@@ -1066,6 +1066,10 @@ def groundroad(m, colours, zgr):
         old = m[o:o + 22]
         assert old[:2] == gpu('movefa', 1, 23) and old[20:22] == gpu('or', 22, 23), hex(a)
         put(m, g(a), b''.join(w if w else old[2 * i:2 * i + 2] for i, w in enumerate(new)))
+        # its div r23,r22, unused now, was still running at the movefa r5,r22 that follows (TRM bug 13:
+        # the late quotient overwrites it; the removed sub r22,r23 waited for it): off
+        assert m[o - 8:o - 6] == bytes.fromhex('56f6'), hex(a)
+        put(m, g(a) - 8, gpu('nop', 0, 0))
 
 
 def ui9(mods):

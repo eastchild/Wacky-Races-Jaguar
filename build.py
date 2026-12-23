@@ -105,6 +105,20 @@ def cart(data):
     return a
 
 
+RAMCODE = [0x170000, bytearray(), 0x178000]  # the race's 68000 code run from RAM: base, image, end
+
+
+def ramcode(data):
+    """Code for the race, run from free race RAM (a cart fetch costs a third more: the frame did not
+    fit in 1/60 s on a real bus); returns its RAM address. 90_racers.py copies the image at the
+    race module's entry (nothing after it may add to it)."""
+    base, img, end = RAMCODE
+    a = base + len(img)
+    img += bytes(data) + bytes(-len(data) % 8)
+    assert base + len(img) <= end, 'race code RAM full'
+    return a
+
+
 def patch_modules(mods, rom):
     """Apply patches/*.py in name order: each defines apply(mods); asm/put/cart/ROOT/RACERS and
     ORIG_ROM (the original Super Burnout cart) are provided."""
@@ -112,7 +126,7 @@ def patch_modules(mods, rom):
     for name in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
         if name.endswith('.py') and not name.startswith('_'):
             ns = {'__name__': name[:-3], '__file__': os.path.join(pdir, name), 'asm': asm, 'put': put,
-                  'cart': cart, 'ROOT': ROOT, 'RACERS': RACERS, 'RBASE': RBASE, 'ORIG_ROM': rom}
+                  'cart': cart, 'ramcode': ramcode, 'RAMCODE': RAMCODE, 'ROOT': ROOT, 'RACERS': RACERS, 'RBASE': RBASE, 'ORIG_ROM': rom}
             exec(compile(open(os.path.join(pdir, name)).read(), name, 'exec'), ns)
             ns['apply'](mods)
 

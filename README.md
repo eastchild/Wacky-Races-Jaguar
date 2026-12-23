@@ -200,6 +200,8 @@ is copied to `../output` as `Wacky Races (Jaguar - Burnout engine).j64`.
 - `test/arcade_check.py [champ|race2]`: automated check in Virtual Jaguar after each build (~1 min):
   an ARCADE race (countdown, item pick-up, result), or with `champ` a CHAMPIONSHIP race (result,
   the 8 places' points), or with `race2` ARCADE's 2nd course (each on-road object once, ~2 min).
+- The ROM also runs in jagemu, an emulator with the console's timing and random RAM at power-on
+  (`jagrun --dirty-start 7`): it shows late frames and unset variables that Virtual Jaguar hides.
 
 ### Legal
 
@@ -430,6 +432,9 @@ autres éléments Game Boy (plusieurs minutes ; un élément est refait quand so
   compilation (~1 min) : une course ARCADE (compte à rebours, objet ramassé, résultat), ou avec
   `champ` une course CHAMPIONSHIP (résultat, points des 8 places), ou avec `race2` la 2e course
   ARCADE (chaque objet sur la route présent une seule fois, ~2 min).
+- La ROM tourne aussi dans jagemu, un émulateur qui respecte les temps de la console et peut démarrer
+  avec une RAM aléatoire (`jagrun --dirty-start 7`) : il montre les trames en retard et les
+  variables non initialisées que Virtual Jaguar cache.
 
 ### Mentions légales
 

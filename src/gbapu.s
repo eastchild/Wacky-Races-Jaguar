@@ -72,93 +72,97 @@ ghxa_reset:
 	movem.l	(sp)+,d0-d7/a0-a3
 	rts
 
-; d5 = register ($10-$26), d0.b = value written; d0-d4 kept
-apuw:	movem.l	d1/d6-d7/a0,-(sp)
-	cmp.b	#$25,d5
-	bne.s	.n51
-	move.b	d0,ANR51+BLK0(a5)
-	bra	.done
-.n51:	cmp.b	#$24,d5			; NR50 (always $77), NR52: nothing to model
-	bcc	.done
-	and.l	#$ff,d5
-	sub.w	#$10,d5
-	divu	#5,d5			; d5 = channel, high word = register in the channel
-	move.l	d5,d6
-	swap	d6
-	lea	ACH+BLK0(a5),a0
-	move.w	d5,d7
-	lsl.w	#5,d7
-	adda.w	d7,a0
-	moveq	#0,d1
-	move.b	d0,d1			; v
-	tst.w	d6
-	bne.s	.k1
-	cmp.w	#2,d5			; NRx0: the wave DAC (sweep: never used)
-	bne	.done
-	lsr.b	#7,d1
-	move.b	d1,ADAC+BLK0(a5)
-	and.b	d1,CON(a0)
-	bra	.done
-.k1:	cmp.w	#1,d6
-	bne.s	.k2
-	cmp.w	#2,d5			; NRx1: duty, length
-	bcc.s	.k1b
-	move.b	d1,d7
-	lsr.b	#6,d7
-	move.b	d7,CDUTY(a0)
-.k1b:	cmp.w	#2,d5
-	bne.s	.k1c
-	move.l	#256,d7
-	sub.l	d1,d7
-	bra.s	.k1d
-.k1c:	and.w	#63,d1
+; d5.b = register ($10-$26), d0.b = value written; d0-d4 kept (d5-d7, a0-a1 used: the translation's
+; scratch). A jump table (~10 writes a frame: a divu and a movem each cost 1 ms)
+apuw:	and.w	#$ff,d5
+	lsl.w	#2,d5
+	lea	apuj(pc),a1
+	move.w	2-$40(a1,d5.w),d7
+	lea	(a5,d7.w),a0		; its channel
+	move.w	-$40(a1,d5.w),d7
+	jmp	(a1,d7.w)
+
+CH0	equ	ACH+BLK0
+	.macro	row
+	dc.w	\1-apuj,32*\2+CH0	; (rmac: no precedence, left to right)
+	.endm
+apuj:	row	awno,0			; $10: sweep, never used
+	row	awlen,0
+	row	awenv,0
+	row	awlo,0
+	row	awhi,0
+	row	awno,1
+	row	awlen,1
+	row	awenv,1
+	row	awlo,1
+	row	awhi,1
+	row	awdac,2
+	row	awln3,2
+	row	awlvl,2
+	row	awlo,2
+	row	awhi3,2
+	row	awno,3
+	row	awln4,3
+	row	awenv,3
+	row	awnz,3
+	row	awhi4,3
+	row	awno,0			; $24 NR50: always $77
+	row	awpan,0
+	row	awno,0
+
+awpan:	move.b	d0,ANR51+BLK0(a5)
+awno:	rts
+awdac:	move.b	d0,d6			; NR30
+	lsr.b	#7,d6
+	move.b	d6,ADAC+BLK0(a5)
+	and.b	d6,CON(a0)
+	rts
+awlen:	move.b	d0,d6			; NR11, NR21: duty, length
+	lsr.b	#6,d6
+	move.b	d6,CDUTY(a0)
+awln4:	moveq	#63,d6			; NR41
+	and.w	d0,d6
 	moveq	#64,d7
-	sub.l	d1,d7
-.k1d:	swap	d7
+	bra.s	awl
+awln3:	moveq	#0,d6			; NR31
+	move.b	d0,d6
+	move.w	#256,d7
+awl:	sub.w	d6,d7
+	swap	d7
 	clr.w	d7
 	move.l	d7,CLN(a0)
-	bra	.done
-.k2:	cmp.w	#2,d6
-	bne.s	.k3
-	cmp.w	#2,d5			; NRx2
-	bne.s	.k2b
-	lsr.b	#5,d1
-	and.b	#3,d1
-	move.b	d1,ALVL+BLK0(a5)
-	bra	.done
-.k2b:	move.b	d1,CENV(a0)
-	and.b	#$f8,d1
-	bne	.done
+	rts
+awlvl:	move.b	d0,d6			; NR32
+	lsr.b	#5,d6
+	and.b	#3,d6
+	move.b	d6,ALVL+BLK0(a5)
+	rts
+awenv:	move.b	d0,CENV(a0)		; NR12, NR22, NR42
+	moveq	#-8,d6
+	and.b	d0,d6
+	bne.s	.e
 	clr.b	CON(a0)			; DAC off
-	bra	.done
-.k3:	cmp.w	#3,d6
-	bne.s	.k4
-	cmp.w	#3,d5			; NRx3: frequency low (noise: NR43)
-	bne.s	.k3b
-	move.w	d1,CFREQ(a0)
-	bra.s	.done
-.k3b:	move.w	CFREQ(a0),d7
-	and.w	#$700,d7
-	or.w	d1,d7
-	move.w	d7,CFREQ(a0)
-	bra.s	.done
-.k4:	cmp.w	#3,d5			; NRx4: frequency high, length enable, trigger
-	beq.s	.k4b
-	move.w	CFREQ(a0),d7
-	and.w	#$ff,d7
-	move.w	d1,d6
-	and.w	#7,d6
-	lsl.w	#8,d6
-	or.w	d6,d7
-	move.w	d7,CFREQ(a0)
-.k4b:	move.b	d1,d7
-	lsr.b	#6,d7
-	and.b	#1,d7
-	move.b	d7,CLE(a0)
-	tst.b	d1
-	bpl.s	.done
-	bsr.s	trig
-.done:	movem.l	(sp)+,d1/d6-d7/a0
+.e:	rts
+awlo:	move.b	d0,CFREQ+1(a0)		; frequency low
+	rts
+awnz:	moveq	#0,d6			; NR43
+	move.b	d0,d6
+	move.w	d6,CFREQ(a0)
+	rts
+awhi3:	moveq	#2,d5
+	bra.s	awh
+awhi:	moveq	#0,d5			; (trig: any but the wave channel)
+awh:	moveq	#7,d6			; frequency high, length enable, trigger
+	and.b	d0,d6
+	move.b	d6,CFREQ(a0)
+	bra.s	awt
+awhi4:	moveq	#3,d5
+awt:	move.b	d0,d6
+	lsr.b	#6,d6
+	and.b	#1,d6
+	move.b	d6,CLE(a0)
+	tst.b	d0
+	bmi	trig
 	rts
 
 ; d5 = NRx4 register: `set 7,(hl)` (trigger only: the logs' $100)

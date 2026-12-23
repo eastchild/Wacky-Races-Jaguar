@@ -36,6 +36,8 @@ def apply(mods):
     r = json.load(open(os.path.join(ROOT, 'build', 'road.json')))
     tabs = [cart(b''.join(struct.pack('>HBbHBB', e, kd, gx, off, t, half) for e, kd, gx, half, off, t in sorted(rs))
                  + bytes.fromhex('ffff')) for rs in r['roads']]
+    # each table's end mark (road.s: the finish banner = the entry before it, the search before the line)
+    ends = [t + 8 * len(rs) for t, rs in zip(tabs, r['roads'])]
     gb = open(GBROM, 'rb').read()
     items = gb[0x55af:0x55af + 128]  # bank 1
     # GB special surfaces (road.s surf): per course the location's type, then (first, end) entries
@@ -79,7 +81,10 @@ def apply(mods):
             o = bytes(c['order'])
             packs.append(cart(struct.pack('>6H', c['gap'], c['ahead'], c['behind'], (c['cb54'] // 4 + 1) * 120 - 1, c['start'],
                                           12 + len(o)) + o + struct.pack('>%dH' % len(c['list']), *c['list'])))
-    code = cart(asm('road.s', RBASE=RBASE, ROADS=cart(struct.pack('>%dI' % len(tabs), *tabs)), ITEMS=cart(items), OBJS=r['objs'],
+    assert m[0x9c9c - 0x8000:0x9ca2 - 0x8000] == bytes.fromhex('48e770202602') and m[0x9cbc - 0x8000:0x9cbe - 0x8000] == bytes.fromhex('d6bc')
+    late = ramcode(asm('late.s', TRKB=struct.unpack('>I', m[0x9cbe - 0x8000:0x9cc2 - 0x8000])[0]))  # frames over 1/60 s: below
+    put(m, 0x9c9c, struct.pack('>HI', 0x4ef9, late + 28))
+    code = ramcode(asm('road.s', GSTOP=late + 16, RBASE=RBASE, ROADS=cart(struct.pack('>%dI' % len(tabs), *tabs)), ROADE=cart(struct.pack('>%dI' % len(ends), *ends)), ITEMS=cart(items), OBJS=r['objs'],
                     BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt,
                     MISST=cart(bytes(t for ts in r['miss'] for t in ts)), FIRECOL=FIRECOL, MXOFF=cart(struct.pack('>%dh' % len(r['mxoff']), *r['mxoff'])), CAR=r['car'],
                     SURFS=cart(struct.pack('>%dI' % len(surfs), *surfs)), JUMPS=jumps, J1=j1, J2=j2, DLIST=hi << 16 | lo, XCLUT=XCLUT,
@@ -89,9 +94,20 @@ def apply(mods):
     # road.s mdraw (code + 4) moves the missile entry while the GPU is idle: the VBlank ISR starts the
     # GPU ($8b3c) then runs road ($c268) while the GPU walks the objects file (the flag waited for at
     # $8ba8 is set before that walk). The ISR's `move.l #$4080,$f02100` (before the GPU restart) ->
-    # jsr mdraw (which ends with it) / nop / nop
+    # jsr mdraw (which does it: GSTOP) / nop / nop
     assert m[0x8b1e - 0x8000:0x8b28 - 0x8000] == bytes.fromhex('23fc0000408000f02100')
     put(m, 0x8b1e, struct.pack('>HIHH', 0x4eb9, code + 4, 0x4e71, 0x4e71))
+    # frames over 1/60 s (src/late.s): the ISRs' waits for the GPU flags (each tested twice), the 2P one's stop
+    # of the GPU (1P, TIME TRIAL: mdraw) and their ends (1P, 2P, TIME TRIAL)
+    for w, flag, n in ((0x8ba8, 0xc1b3c, 0), (0x9002, 0xc1b3c, 0), (0x9f12, 0xc1af0, 1), (0x9f2e, 0xc1af4, 2), (0x9f76, 0xc1aec, 3)):
+        test = m[w - 0x8000:w - 0x7ffe] + struct.pack('>I', flag)  # tst.l flag / move.l flag,d0; beq.s
+        assert m[w - 0x8000:w - 0x7ff0] == test + bytes.fromhex('67f8') + test + bytes.fromhex('67f0'), hex(w)
+        put(m, w, struct.pack('>HI', 0x4eb9, late + 4 * n) + bytes.fromhex('4e71') * 5)
+    assert m[0x8d1e - 0x8000:0x8d28 - 0x8000] == bytes.fromhex('23fc0000408000f02100')
+    put(m, 0x8d1e, struct.pack('>HIHH', 0x4eb9, late + 16, 0x4e71, 0x4e71))
+    for w in (0x8cb2, 0x8f48, 0x9124):
+        assert m[w - 0x8000:w - 0x7ffa] == bytes.fromhex('4cdf7fff4e73'), hex(w)
+        put(m, w, struct.pack('>HI', 0x4ef9, late + 20))
     # TIME TRIAL (Burnout mode 3, alone): its VBlank ISR ($8f60, from $18fe8[3]) ran Burnout's TIME
     # TRIAL HUD ($ccd4) instead of $c268: road.s / hud.s never ran, the GB countdown waited forever (race
     # stuck before the start, no HUD). Now $c268 as the race ISR ($8b10), and the same mdraw hook.

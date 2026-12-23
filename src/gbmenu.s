@@ -1728,6 +1728,9 @@ go:	clr.w	OBJON
 	move.w	#($1c20cc-$1a0000)/4-1,d0 ; zero, as Virtual Jaguar's (BigPEmu: random, the race never
 .z:	clr.l	(a0)+			; started); shortcut: only this range, found by filling VJ's RAM with
 	dbra	d0,.z			; garbage (in use at boot: cleared here)
+	clr.l	$1f19c			; the title's ISR must not restart its GPU program: our unpacks left the
+	move.w	#-1,$90b8		; depacker at $f03000 (its OP interrupt would run into it: white crash);
+	move.l	#$1f200,$1f1f8		; its STOP list from the first VBlank (as $a42c does later)
 	move.l	SAVEISR,$100.w
 	jmp	$a3a4			; title module: start the race (music load, return to the boot loop)
 
@@ -2294,6 +2297,7 @@ rawobj:	move.l	(a2)+,d4		; data
 	move.w	(a2)+,d7		; shown width
 	moveq	#0,d4
 	move.w	(a2)+,d4		; rows
+	subq.w	#1,d4			; HEIGHT = rows - 1 (40_hud.py)
 	ror.l	#8,d5
 	and.l	#$ff000000,d5
 	swap	d4
@@ -2343,7 +2347,8 @@ objs1:	move.w	(a2)+,d0		; image
 	mulu	d1,d4
 	add.l	(a3),d4			; data
 	moveq	#0,d6
-	move.w	(a2)+,d6		; height (rows shown)
+	move.w	(a2)+,d6		; rows shown
+	subq.w	#1,d6			; HEIGHT = rows - 1 (40_hud.py)
 	move.l	a0,d5
 	add.l	#32,d5
 	lsr.l	#3,d5			; link
@@ -2443,6 +2448,7 @@ isr:	movem.l	d0-d7/a0-a3,-(sp)
 .gl:	move.w	(a1)+,(a0)+
 	dbra	d3,.gl
 .ng:	move.w	#$101,$f000e0
+	move.w	d0,$f000e2		; INT2: the 68000's bus priority back to normal, else the GPU starves (frozen unpack)
 	addq.l	#1,$4.w
 	addq.l	#1,FRAMES
 	lea	LIST,a0			; build the other list
@@ -2500,7 +2506,16 @@ isr:	movem.l	d0-d7/a0-a3,-(sp)
 	sub.w	#PMOD,d2
 .s1:	move.w	d2,SCROLL
 	lea	ROADTAB,a1
-	move.w	#NJ-1,d3
+	moveq	#0,d6
+	moveq	#NJ-1,d7		; groups of rows: 3 branch objects, rows
+.rg:	move.w	(a1)+,d3
+	moveq	#2,d4
+.rb:	move.l	(a1)+,d0
+	add.l	d5,d0
+	move.l	d0,(a0)+
+	move.l	(a1)+,(a0)+
+	dbra	d4,.rb
+	addq.l	#8,a0
 .rl:	move.w	(a1)+,d0		; entry base (x256, mod P)
 	add.w	d2,d0
 	cmp.w	#PMOD,d0
@@ -2516,11 +2531,11 @@ isr:	movem.l	d0-d7/a0-a3,-(sp)
 	move.l	(a1)+,(a0)+
 	move.l	(a1)+,(a0)+
 	move.l	(a1)+,(a0)+
-	clr.l	(a0)+
+	move.l	d6,(a0)+
 	move.l	(a1)+,(a0)+
-	clr.l	(a0)+
-	clr.l	(a0)+
+	addq.l	#8,a0
 	dbra	d3,.rl
+	dbra	d7,.rg
 .nr:	tst.w	OVLON
 	beq.s	.st
 	move.l	#OVL,d0

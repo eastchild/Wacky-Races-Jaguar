@@ -144,10 +144,46 @@ Done and verified in JagMCP (not on a real console):
   Left for later by the user (2026-12-09, "3 4 et 5 on le fera plus tard"): (3) TIME TRIAL start
   and the items by a real pickup + fire (W / ghost, also against the rival: GB CONTACTS); (4) menu
   leftovers: challenge select slide animation, Options PASSWORD; (5) the portrait's second face
-  (C52F hurt face: DONE 2026-12-19, "GB PORTRAIT FACES"), 2 players. Open: the "white screen" the user still sees (which one
-  is not known: ask the user; VJ's before the start wipe is the GB's ~45 frames). BigPEmu: dropped by
-  the user ("oublie BigPEmu"); test in Virtual Jaguar + JagMCP (JagMCP hangs in the first menu's
-  unpack: its GPU bus-read stall, see CARD JINGLE MUTED AT ITS END).
+  (C52F hurt face: DONE 2026-12-19, "GB PORTRAIT FACES"), 2 players. The "white screen": the user no longer sees it (2026-12-20). Small GB gaps closed
+  2026-12-20 (item 7 "SMALL GB GAPS CLOSED"). BigPEmu: dropped by
+  the user ("oublie BigPEmu").
+  Then (2026-12-23, user: a new emulator, jagemu: "essaye de faire tourner la rom dessus") the game
+  runs in jagemu, zero or random RAM at power-on: see "JAGEMU" below. ROM f20c54a83ee7.
+  Test in Virtual Jaguar AND jagemu from now on (jagemu shows what VJ hides: time, bus, RAM).
+
+## JAGEMU (2026-12-23): the game on an emulator with real timing
+
+`D:\source_codes\jaguar-tools\bin`: jagemu.exe (window), jagrun.exe (headless, `--help`).
+- `jagrun ROM --super --frames N --pad "F:KEYS,.." --shot-every N PREFIX --wav F.wav --audit
+  --dirty-start SEED` (random RAM: ALWAYS test with it, 2 bugs hung or muted the race only then);
+  `--advise N`, `--timeline N`; `--agent`: JSON session (run, continue, regs, mem, write, break,
+  watch A LEN w, step, dis, profile start/stop, `profile 40 68k`, shot, pad). A field = 442780 ticks.
+- To ARCADE Arkansas: `0:none,700:a,704:none` then a at 854, 1008, 1162, 1316, 1470, 1624, 1778 (each
+  released 4 fields later), `1932:b`; ENDURANCE / CHAMPIONSHIP / TIME TRIAL: 1 / 2 / 3 x down from 930.
+What was wrong (none visible in Virtual Jaguar):
+- Menus stuck at the first unpack: our ISR never wrote INT2, so the 68000 kept the interrupt's bus
+  priority and starved the GPU. The JagMCP hang at `$f030fe` was this too, not a JagMCP bug.
+- Race over 1/60 s: the ISR ran into the display. Now ~13-14 ms: road / hud / late.s run from RAM
+  (build.py ramcode, copied by 90_racers.py's entry stub: $170000), the sound after the ISR,
+  interruptible (late.s end), one HUD value per frame (hud.s update), the HUD's static part drawn by
+  the main program under the start wipe (cdstart -> sig: 11 ms), gbapu.s apuw as a jump table,
+  Burnout's $9c9c rewritten (late.s curve). road.s stands still during the end wipe (TOUT): it
+  used the whole frame, the main program never left the race after TIME OVER.
+- late.s: a wait for the GPU with a video interrupt pending takes it off (else the GPU starves) and
+  reruns the ISR at its end; gstop: never restart the GPU inside an OP interrupt (IMASK stays set).
+- OP: scaled object HEIGHT = rows - 1; REMAINDER >= 1.0 (0 for one line); every object of the list is
+  walked at each line (gbmenu's title road: groups behind BRANCH objects); link 0 = the OP runs away.
+- RAM is not zero at power-on: road.s / hud.s / late.s variables cleared at the race module's entry
+  (90_racers.py); 60_music.py: the title's restore of the sample table $1ffc00 from $ac130 is
+  skipped with its save ($9e3a), it copied old RAM: the race hung reading a sample size.
+- Data labels in an `.org 0` source (`X: dc.w 0`) assemble to LOW addresses: variables go in ram.inc.
+- Place graphic $d85e: it jumped to an odd address for place 8 (not "harmless reads"): rts.
+Checked on this ROM: jagemu, start of a race 755/760 ISRs on time (the others < 1 ms, not visible),
+1498/1500 in the race, no black frame; random RAM: 4 modes start, win -> podium -> next course,
+TIME OVER -> RETRY -> race, quit -> title; sound level the same with zero / random RAM (not listened
+to). VJ: arcade_check, champ, race2, pause_quit pass. Not checked: real hardware, 2 players,
+whole races on all 9 courses in jagemu. Left: `--audit` warns of 68000 writes to Jerry's RAM while
+the DSP runs (single writes may be lost under load: not seen).
 
 Next steps (user's list 2026-11-29, in this order):
 0. (Resolved 2026-11-29) the slots 1/2 freeze is JagMCP-specific (test in Virtual Jaguar).
@@ -935,7 +971,7 @@ Next steps (user's list 2026-11-29, in this order):
      - Left at 7 (shortcuts): engine sounds $e0b2 (DSP voices 10-16, voice 17 is another sound:
        racer 7 silent), the CLUT flash $9dc6 ($9de0 -> moveq #6: entries 13-14, unused by the 2 bpp
        cars; $9ef6 / $9eda keep 7 entries), Burnout's HUD map dots $edb6 and place graphic $d85e
-       (hidden by the GB HUD; place 8 reads a junk source pointer, harmless reads).
+       (hidden by the GB HUD; place 8 jumped to a junk address: off since 2026-12-23, JAGEMU).
      Verified in Virtual Jaguar: arcade_check passes; ARCADE race: 8 racers move ($6e4c0 = 7,
      place 8/8), racer 7 teleported beside racer 1: Red Max's car in its own colours; player
      Red Max ($214e forced 7): racer 7 drives car 0; GPU sort buffer `$f03f30` (48 entries before
@@ -1871,8 +1907,8 @@ Next steps (user's list 2026-11-29, in this order):
      frames, as the GB; which white is meant is not known yet.
      JagMCP (2026-12-09, `--raw` ROM, no keys): hangs at ~frame 1200, in the first menu's trap #1
      unpack: 68000 waits on $3.w at $c741d6, GPU frozen on `loadb (r16),r0` at $f030fe (LZ
-     back-reference copy, r16 = $105907, valid main RAM): the known JagMCP GPU bus-read stall,
-     not a game bug (nothing changed in that unpack). `--allraw` does not fit the 6 MB cart.
+     back-reference copy, r16 = $105907, valid main RAM): a game bug (our ISR without INT2, fixed
+     2026-12-23, see JAGEMU). `--allraw` does not fit the 6 MB cart.
    - W COLOURS FIXED (2026-12-09, user: "le rendu du bonus W ne ressemble pas trop a ce qu'on voit
      sur GBC"). The GB writes the W colours (C1F5, 3 x 15-bit) into OBJ palette 7 from the car
      line's raster (00:2255), and its black (colour 3) turns blue too (0,65,197 at step 8); the
@@ -2196,7 +2232,8 @@ Known open issues:
 - **BigPEmu: the game still does not run** (user test 2026-12-05 of ROM 96ecd9dc38d3, after the
   $1a0000-$1c20cc clear at go; parked by the user for later). Leads: item 7 "BIGPEMU:
   UNINITIALISED RAM" (other never-written RAM read by the race; the DSP stop / sound command
-  waits in menuout and $e074). Testing needs the user away from the PC (focus).
+  waits in menuout and $e074). Testing needs the user away from the PC (focus). Not retried since the
+  JAGEMU fixes (2026-12-23), which may be the cause.
 - **2-player mode broken** (parked by the user 2026-11-27: not in the GB game): its GPU program
   (race module `$13040`, `$19eac` loaded at its `$f035fe`) still reads the old pose tables,
   whose frames are now overwritten. `$2050.w` = P2's bike choice, ignored by `carpal`.

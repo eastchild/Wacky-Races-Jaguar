@@ -2,7 +2,7 @@
 ; 68000: tools/ghx68.py, src/gbapu.s; GHX = its code, GBANK = its GB bank's image in the cart, GRAM
 ; = its 512-byte RAM; patches/60_music.py) plays a frame, and the GB's 4 sound channels it leaves
 ; drive DSP voices 0-3 (Burnout's song sequencer is off: 60_music.py).
-; MENU = 0: the race (first in the $c268 chain, then road.s), GB bank $20, tune = TUNES[slot $2052];
+; MENU = 0: the race (called at the VBlank ISR's end, interruptible: late.s), GB bank $20, tune = TUNES[slot $2052];
 ; jingles (GB bank $20 songs): 3 from the race's first frame until the start ($c1b1e 0), then the
 ; tune from its start; the others asked by road.s (JING): 4, 6, 7, 8 save the tune first (GB 01:52b5,
 ; 54f7, 5512, 54ab: 0:00e1), the driver goes back to it at their end.
@@ -10,8 +10,8 @@
 ; $846e, before gbmenu) swaps the title's DSP program for the race's, menuout (title $a3a4, gbmenu's
 ; way out) back.
 ; Symbols: CHT (per channel, 260 bytes: .l step table indexed by f, 32 x (.l sample start, .l loop
-; length) indexed by sel), VOL (16 words: voice volume per GB volume), MDRAW (race: road.s, the next
-; in the $c268 chain), DSPIMG / DSPLEN (menus: the race module's DSP program, patched), GBMENU.
+; length) indexed by sel), VOL (16 words: voice volume per GB volume),
+; DSPIMG / DSPLEN (menus: the race module's DSP program, patched), GBMENU.
 ; Effects (SFXS: per frame the channels each holds, vol $ff = not held): race GB bank $20's asked by
 ; road.s (SFXQ) and the countdown (CDF); menus bank $21's asked by gbmenu (MSFXQ). ETAB: the engine's
 ; wave per GB racer id.
@@ -171,15 +171,11 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 .mute:
 .mute0:	lea	VOICE+$14,a2
 	moveq	#3+1-MENU,d2		; (race: the engine's voice 4 too)
-.m:	clr.l	(a2)
+.m:	move.l	#0,(a2)
 	lea	$80(a2),a2
 	dbra	d2,.m
 .out:	movem.l	(sp)+,d0-d4/a0-a4
-	.if	MENU
 	rts
-	.else
-	jmp	MDRAW
-	.endif
 
 ; d3 = a GB channel's state (vol << 16 | sel << 11 | f) -> the DSP voice a2 (a3 = its CHT); d0 d1 d4 a0
 voice:	move.l	d3,d0
@@ -217,7 +213,7 @@ voice:	move.l	d3,d0
 	move.l	d4,$10(a2)		; from the long's first byte
 	move.l	d1,(a2)
 .e:	rts
-.off:	clr.l	$14(a2)
+.off:	move.l	#0,$14(a2)
 	rts
 
 	.if	MENU=0
