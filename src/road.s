@@ -22,7 +22,7 @@
 ; the ramp jump (01:538e, kind 9): see surf / ramp. Speeds: GB unit x SPK (Burnout's full ~3370 = the
 ; GB's ~488). Opponents' shots: see eshot (drawn by the missile entry while no missile flies).
 ; Symbols: ROADS ITEMS OBJS BLANK EDGE8 NEXT MISST FIRECOL MXOFF CAR SURFS JUMPS J1 J2 DLIST
-; XCLUT HCRASH BOLTT PACKS DEPTHS TRACK GROUNDRAM.
+; XCLUT HCRASH PBPOSE BOLTT PACKS DEPTHS TRACK GROUNDRAM.
 	.68000
 	.include	"ram.inc"
 	.org	0
@@ -82,6 +82,8 @@ PB	equ	VARS+162		; .w the player bouncing: 1 to the right, -1 to the left, 0 = n
 PBI	equ	VARS+164		; .w frames since his bounce (GB C527)
 RH	equ	VARS+166		; .w the rival's hop (px), vdesc
 RGAP	equ	VARS+168		; .w the rival's lead on the player, GB steps (GB $77 - FF8A), -1 = none
+RCD	equ	VARS+172		; .w the rival's rest between two pursuits (GB C51D; HURT is +170)
+RCN	equ	VARS+174		; .w its pursuit frames (GB C51C)
 GU	equ	EDGE8*256/88		; a GB lateral unit in racer +$28 units (20_tracks.py EDGE)
 GSTEP	equ	27			; position units per GB step (20_tracks.py STEP 0.85 entries)
 STV	equ	640			; lateral move per frame at full steering (measured at full speed)
@@ -124,7 +126,7 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	tst.w	LAP
 	bpl	.run
 	tst.w	RESULT			; the race left (racers reset): TOUT kept (hud.s: the wipe, white)
-	bne.s	.skip
+	bne	.skip
 	lea	HELD,a1			; before the line: items off, missile entry back to the file's start, no jump
 	moveq	#(MOFF-HELD)/2-1,d2	; MOFF never written here (mdraw, the VBlank ISR, owns it: a copy written
 .clr:	clr.w	(a1)+			; back raced it); a reset to 0 left the entry where a stale MDRAW of the
@@ -146,6 +148,8 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	clr.l	RB			; and PB
 	clr.l	PBI			; and RH
 	bsr	ecd
+	move.w	ECD,RCD			; (GB: C51D = C51A at the start, PyBoy)
+	clr.w	RCN
 	move.l	XLAT,PREVX
 	move.l	SPEED,LASTSP
 .skip:	cmp.w	(a0),d1			; next = first entry past the player
@@ -1017,10 +1021,13 @@ eshot:	tst.w	STUN
 	rts
 .na:	clr.w	EAIM
 .e:	rts
-ecd:	move.w	$204a.w,d2		; shot cooldown by difficulty (GB 01:5c58: BABY $ffff, PRO $4000, KAMIKAZE $1000)
-	add.w	d2,d2
+ecd:	bsr.s	ecdv
+	move.w	d0,ECD
+	rts
+ecdv:	move.w	$204a.w,d0		; cooldown by difficulty (GB 01:5c58 / 5d02: BABY $ffff, PRO $4000, KAMIKAZE $1000)
+	add.w	d0,d0
 	lea	ECDS(pc),a1
-	move.w	(a1,d2.w),ECD
+	move.w	(a1,d0.w),d0
 	rts
 ECDS:	dc.w	$ffff,$4000,$1000
 RATE:	dc.b	$80,$18,$30,$10,$40,$38,$28,$20	; cooldown per frame by the rival's GB id (01:6279)
@@ -1078,7 +1085,18 @@ bump:	tst.w	$6e4c0
 	muls	d2,d3
 	add.l	d3,XLAT
 	add.l	d3,PREVX
-.rv:	move.w	RIV,d5
+.rv:	moveq	#0,d0			; the car tilted at the bounce's steps 1-6 (GB 01:62fa-630e: sprite
+	move.w	PB,d1			; entry byte 0 / 1 instead of $d0 / $d2)
+	beq.s	.tp
+	move.w	PBI,d2			; (+ 1 above: this frame's is PBI - 1)
+	subq.w	#1,d2
+	lsr.w	#2,d2
+	subq.w	#1,d2
+	cmpi.w	#6,d2
+	bcc.s	.tp
+	move.w	d1,d0
+.tp:	jsr	PBPOSE			; (10_cars: src/carpal.s pbpose)
+	move.w	RIV,d5
 	bne.s	.on
 	clr.w	RB			; GB 01:5b40
 	rts
@@ -1113,13 +1131,38 @@ bump:	tst.w	$6e4c0
 	bcs	.e
 	clr.w	RB
 	rts
-.st:	tst.w	RESULT
+.st:	tst.w	FREEZE			; (GB 01:5b6e: the rival's logic skipped)
+	bne.s	.ct
+	bsr	rgid			; d5 = its GB id
+	tst.w	RCD			; resting (GB 01:5c90): RCD -= RATE[its id], no pursuit
+	beq.s	.pu
+	lea	RATE(pc),a1
+	moveq	#0,d1
+	move.b	(a1,d5.w),d1
+	sub.w	d1,RCD
+	bcc.s	.r0
+	clr.w	RCD
+.r0:	clr.w	RCN
+	bra.s	.ct
+.pu:	tst.w	d5			; (GB 01:5cc6: only the GB id 0 pursues the GB id 3)
+	beq.s	.p3
+	bsr	gbid
+	cmpi.w	#3,d4
+	beq.s	.r0
+.p3:	tst.w	RESULT
 	bne.s	.ct
 	cmpi.w	#11,RGAP
 	bgt.s	.ct
 	move.l	#GU*2,d0
 	bsr	steer
-.ct:	tst.w	PB			; contact?
+	addq.w	#1,RCN			; 40 frames, then a rest (GB 01:5cfb)
+	cmpi.w	#$28,RCN
+	bcs.s	.ct
+	clr.w	RCN
+	bsr	ecdv
+	move.w	d0,RCD
+.ct:	move.w	RIV,d5
+	tst.w	PB			; contact?
 	bne	.e
 	tst.w	JT
 	bne	.e
@@ -1137,7 +1180,8 @@ bump:	tst.w	$6e4c0
 	bge	.e
 	cmp.l	#-GU*32,d0
 	blt	.e
-	moveq	#1,d6			; the player right of the rival: pushed right, the rival left
+	moveq	#1,d6			; +$28 >= the rival's: the player pushed to + (left on screen: +$28 right =
+					; negative; as GB C526 $81, PyBoy: C1E6 down = left), the rival to -
 	tst.l	d0
 	bpl.s	.dr
 	moveq	#-1,d6

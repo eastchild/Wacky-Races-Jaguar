@@ -90,7 +90,7 @@ def apply(mods):
     for r in range(CARS):
         d = os.path.join(ROOT, 'build', 'car%s' % (r or ''))
         ims = {n: Image.open(os.path.join(d, n + '.png')).convert('RGBA')
-               for n in ('c0a', 'c0b', 'l1', 'l3', 'l4', 'l4b', 'r1', 'r3', 'r4', 'r4b')}
+               for n in ('c0a', 'c0b', 'l1', 'l3', 'l4', 'l4b', 'r1', 'r3', 'r4', 'r4b', 'b1', 'b2')}
         cols = sorted({c[:3] for im in ims.values() for n, c in im.getcolors() if c[3]})
         assert len(cols) <= 3, (r, cols)
         cols += [(0, 0, 0)] * (3 - len(cols))
@@ -129,6 +129,8 @@ def apply(mods):
     xseqs_at, xlens_at, xcl_at, xon_at = alloc(32), alloc(16), alloc(64), alloc(8)  # per racer (xcrash, xclut)
     put(m, xon_at, bytes(8))  # (carpal clears it too) no CLUT write before carpal has run
     hsc_at, hseqs_at, wpc_at, xw_at = alloc(4 * CARS), alloc(32), alloc(4 * CARS), alloc(4)  # hcrash, W (xclut)
+    blists_at, plv_at = alloc(4 * CARS), alloc(8)  # per car: tilted lists; the player's lists (pbpose)
+    blists = []
     xframes, xseqs, xlens, hseqs, wpcs = {}, [], [], [], []
     # empty frame (1 phrase, transparent): the rider; its OP objects keep the IWIDTH of their
     # template (11 phrases seen; the GPU writes DWIDTH): the OP read the next table's bytes on its
@@ -143,14 +145,17 @@ def apply(mods):
         fr, cols, _ = cars[r]
         ent = {}
         for n, (data, h, wp) in fr.items():
-            a = alloc(len(data))
-            put(m, a, data)
+            if n[0] == 'b':
+                a = cart(data)  # (the tilted ones: the GPU reads them in the cart)
+            else:
+                a = alloc(len(data))
+                put(m, a, data)
             ent[n] = struct.pack('>IHH', a, h, wp)
         ent['c0'] = ent['c0a']
         # pose = 3 frames chosen by the GPU (|steering| - 3 x distance: all the same here); the
         # wheels turn as on the GB: pose group A (c0a, l4, r4) and B (c0b, l4b, r4b), picked by
         # the racer's distance (src/gpupose.s); levels 1 and 3 are transients on the GB (one frame)
-        poses = {'c0': ent['c0a'] * 3, 'c0B': ent['c0b'] * 3}
+        poses = {'c0': ent['c0a'] * 3, 'c0B': ent['c0b'] * 3, 'b1': ent['b1'] * 3, 'b2': ent['b2'] * 3}
         for s in 'lr':
             for k in (1, 3, 4):
                 poses[s + str(k)] = ent[s + str(k)] * 3
@@ -163,6 +168,10 @@ def apply(mods):
         lstb = [addr['c0B']] + [addr['l4B' if k == 4 else 'l%d' % k] for k in LEVEL] + [addr['c0B']] +                [addr['r4B' if k == 4 else 'r%d' % k] for k in LEVEL]
         lists[r] = alloc(112)  # group A's list, then group B's (carpal: LISTS[c] + 56)
         put(m, lists[r], struct.pack('>28I', *(lst + lstb)))
+        # bounce off a rival (GB 01:62f6 steps 1-6, road.s PB): the car tilted whatever the steering;
+        # PB 1 = GB C526 $81 (sprite byte 1: b2), then PB -1 = $01 (byte 0: b1)
+        blists.append(alloc(112))
+        put(m, blists[-1], struct.pack('>28I', *[addr['b2']] * 14 + [addr['b1']] * 14))
         # this racer's animation sequences
         sq = bytearray(seqs)
         for o in range(0, len(sq), 16):
@@ -276,10 +285,12 @@ def apply(mods):
     put(m, xlc_at, struct.pack('>%dH' % CARS, *xlens))
     put(m, hsc_at, struct.pack('>%dI' % CARS, *hseqs))
     put(m, wpc_at, struct.pack('>%dI' % CARS, *wpcs))
+    put(m, blists_at, struct.pack('>%dI' % CARS, *blists))
     defs = dict(CODE=code_at, COLS=cols_at, BASES=bases_at, LISTS=lists_at, SEQB=seqb_at, GROUPS=newt, N=RACERS, RBASE=RBASE,
                 NC=CARS, XSC=xsc_at, XLC=xlc_at, XSEQS=xseqs_at, XLENS=xlens_at, XCL=xcl_at, XON=xon_at, XST=xst,
                 XCOL=cart(struct.pack('>3H', *map(rgb16, xcol))), HSC=hsc_at, HSEQS=hseqs_at, HST=HCLOUD,
-                HLEN=2 * 8 * (HCLOUD + HWRECK) + 3, CCOL=cart(struct.pack('>3H', *map(rgb16, ccol))), WPC=wpc_at, XW=xw_at)
+                HLEN=2 * 8 * (HCLOUD + HWRECK) + 3, CCOL=cart(struct.pack('>3H', *map(rgb16, ccol))), WPC=wpc_at, XW=xw_at,
+                BLISTS=blists_at, PLV=plv_at)
     # Burnout's top-speed tuck ($95d2: straight, speed >= $a40 -> sequence $1a6c8 held on its first
     # step): its one image froze the GB car's wheels (user 2026-12-19); the GB car has no tuck: never
     # started (tst.w $6e(a0) -> bra $9618)

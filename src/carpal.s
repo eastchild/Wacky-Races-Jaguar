@@ -10,10 +10,11 @@
 ; (A, then B at +56) -> the GPU group tables GROUPS+4k (+64 A, +32 B); sequence copy SEQB[c] ->
 ; BASES[k]; the GB crash sequence XSC[c] / its timer XLC[c] -> XSEQS[k] / XLENS[k] (xcrash), the
 ; GB hit sequence HSC[c] -> HSEQS[k] (hcrash), the CLUT address and colours of the racer -> XCL[k]
-; (xclut), the player's W shield colours WPC[c] -> XW.
+; (xclut), the player's W shield colours WPC[c] -> XW, its lists LISTS[c] / BLISTS[c] -> PLV (pbpose).
 	bra.w	carpal
 	bra.w	xclut			; CODE + 4: road.s, every race frame
 	bra.w	hcrash			; CODE + 8: road.s zap
+	bra.w	pbpose			; CODE + 12: road.s bump, every race frame
 carpal:	movem.l	d6/a2,-(a7)
 	lea	XON,a0			; xclut: no explosion colours shown
 	clr.l	(a0)+
@@ -81,6 +82,10 @@ carpal:	movem.l	d6/a2,-(a7)
 	bne.s	.nw
 	lea	WPC,a1
 	move.l	(a1,d1.w),XW
+	lea	LISTS,a1
+	move.l	(a1,d1.w),PLV		; pbpose: the player's list A and tilted lists
+	lea	BLISTS,a1
+	move.l	(a1,d1.w),PLV+4
 .nw:
 	addq.w	#2,d2
 	cmp.w	#2*N,d2
@@ -181,6 +186,26 @@ xclut:	movem.l	d0-d3/a0-a5,-(a7)
 	addq.l	#1,a4
 	dbra	d2,.one
 	movem.l	(a7)+,d0-d3/a0-a5
+	rts
+
+; pbpose (road.s bump, every race frame): d0.w = 0 the player's car (racer 0) normal (lists A / B),
+; 1 / -1 tilted, bouncing off a rival (GB 01:62f6 steps 1-6: PLV+4 = its list for PB 1 (GB C526 $81),
+; + 56 for PB -1 ($01)) -> its GPU groups 0 and 1
+pbpose:	movem.l	d1-d2/a0,-(a7)
+	move.l	PLV,d1
+	moveq	#56,d2
+	add.l	d1,d2
+	tst.w	d0
+	beq.s	.set
+	move.l	PLV+4,d1
+	tst.w	d0
+	bpl.s	.one
+	add.l	#56,d1
+.one:	move.l	d1,d2
+.set:	lea	GROUPS,a0
+	move.l	d1,64(a0)
+	move.l	d2,32(a0)
+	movem.l	(a7)+,d1-d2/a0
 	rts
 
 ; seqbase: d0 = racer struct address -> d0 = that racer's copy of the animation sequences

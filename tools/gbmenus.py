@@ -624,7 +624,7 @@ def cards():
 def tover():
     """GB "TIME OVER RETRY ?" (ARCADE: the first course raced without a button, TIME runs out) and
     "RETRY ?" (ENDURANCE: its first course, the player eliminated by a poke, C52D = $fe, at 6000)
-    signs per language, and their fall. From the tune (bank $21 song 1, 0:0078 B = 1): a gradient (the
+    signs per language, and their fall (the OPTIONS sign falls the same way from the title: optL.png). From the tune (bank $21 song 1, 0:0078 B = 1): a gradient (the
     window, colours per line), Dastardly's car (sprites) drives in from the right, the sign (BG) falls
     (its bottom on line wy, 0 -> 144) and crushes it. Each sign: a run with the sprites off ->
     toverL / retryL.png (landed, no car); retry 0 also with them -> fall_bg.png (the gradient),
@@ -636,14 +636,16 @@ def tover():
     import numpy as np
 
     def rec(L, kind, objoff, pre=8):
-        sel, poke = (([(TITLE_A, 'a'), (RACER_A, 'a'), (4450, 'a')], None) if kind == 'tover' else
-                     ([(3900, 'down'), (4200, 'a'), (4450, 'a'), (4700, 'a'), (4950, 'a')], 6000))
+        sel, poke = {'tover': ([(TITLE_A, 'a'), (RACER_A, 'a'), (4450, 'a')], None),
+                     'retry': ([(3900, 'down'), (4200, 'a'), (4450, 'a'), (4700, 'a'), (4950, 'a')], 6000),
+                     'opt': ([(3900 + 60 * i, 'down') for i in range(4)] + [(4200, 'a')], None)}[kind]
+        t1 = 4100 if kind == 'opt' else 4600  # (OPTIONS: the same fall from the title's A)
         ev = dict([(3300 + 40 * i, 'down') for i in range(L)] + [(LANG, 'a')] + sel)
         p = gbrace.boot()
         st = {'n': 0, 's1': None}
 
         def song(_):
-            if p.register_file.B == 1 and st['n'] > 4600 and st['s1'] is None:
+            if p.register_file.B == 1 and st['n'] > t1 and st['s1'] is None:
                 st['s1'] = st['n']
         p.hook_register(0, 0x78, song, None)
         fr, oam = [], []
@@ -655,9 +657,9 @@ def tover():
                 p.button_release(ev[n - 8])
             if n == poke:
                 p.memory[0xc52d] = 0xfe
-            if objoff and n > 4600:
+            if objoff and n > t1:
                 p.memory[0xff40] &= ~2
-            on = n > 4600
+            on = n > t1
             p.tick(1, on)
             if on:
                 fr.append(np.array(p.screen.image.convert('RGB')))
@@ -732,7 +734,7 @@ def tover():
         Image.fromarray(im, 'RGBA').save(os.path.join(OUT, 'fall_car%d.png' % k))
     Image.fromarray(g).save(os.path.join(OUT, 'fall_bg.png'))
     json.dump(dict(frames=[[int(v) for v in e] for e in tl], y0=y0s), open(os.path.join(OUT, 'fall.json'), 'w'))
-    for kind in ('tover', 'retry'):
+    for kind in ('tover', 'retry', 'opt'):  # optL.png: the OPTIONS sign (30_menu.py fall, gbmenu options)
         for L in range(LANGS):
             b = B if (kind, L) == ('retry', 0) else rec(L, kind, True)[0]
             u = next(t for t in range(len(b)) if (b[t] == g).all())

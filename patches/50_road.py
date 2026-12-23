@@ -7,6 +7,7 @@ import json, os, struct
 RACE = 0x99e4b0
 XCLUT = 0x252d0 + 4  # 10_cars.py's area start (its code) + 4: bra.w xclut (src/carpal.s)
 HCRASH = 0x252d0 + 8  # + 8: bra.w hcrash
+PBPOSE = 0x252d0 + 12  # + 12: bra.w pbpose
 FIRECOL = 0x81fe  # fire = A (pad column $f14000, bit 1 active low); B accelerates, C brakes (user 2026-12-13)
 import gbrace
 GBROM = gbrace.ROM
@@ -58,7 +59,8 @@ def apply(mods):
     put(m, o, bytes.fromhex('e400'))  # nop
     assert m[0xc268 - 0x8000:0xc26a - 0x8000] == bytes.fromhex('4ef9')  # jmp hud (40_hud.py)
     nxt = struct.unpack('>I', m[0xc26a - 0x8000:0xc26e - 0x8000])[0]
-    assert m[XCLUT - 0x8000:XCLUT - 0x7ffe].hex() == '6000' == m[HCRASH - 0x8000:HCRASH - 0x7ffe].hex()  # bra.w xclut / hcrash (10_cars.py)
+    for a in (XCLUT, HCRASH, PBPOSE):  # bra.w xclut / hcrash / pbpose (10_cars.py)
+        assert m[a - 0x8000:a - 0x7ffe].hex() == '6000', hex(a)
     bolts = gb[0x469a:0x469a + 120]  # bank 1: the lightning's bolt by C1FB 0-119 (01:4555 reads 01:4698 + C1FB + 2)
     # the GB opponents' convoy per course (tools/gbpack.py; road.s pack): index slot + 9 x set (20_tracks.py
     # SETS), 0 = none (TIME TRIAL). +6 = the last step of segment CB54 / 4 (GB C1D7 - $cc00 <= CB54)
@@ -73,7 +75,7 @@ def apply(mods):
                     BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt,
                     MISST=cart(bytes(t for ts in r['miss'] for t in ts)), FIRECOL=FIRECOL, MXOFF=cart(struct.pack('>%dh' % len(r['mxoff']), *r['mxoff'])), CAR=r['car'],
                     SURFS=cart(struct.pack('>%dI' % len(surfs), *surfs)), JUMPS=jumps, J1=j1, J2=j2, DLIST=hi << 16 | lo, XCLUT=XCLUT,
-                    HCRASH=HCRASH, BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs)),
+                    HCRASH=HCRASH, PBPOSE=PBPOSE, BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs)),
                     DEPTHS=cart(struct.pack('>%dI' % len(depths), *depths)), TRACK=r['track'], GROUNDRAM=r['groundram']))
     put(m, 0xc26a, struct.pack('>I', code))
     # road.s mdraw (code + 4) moves the missile entry while the GPU is idle: the VBlank ISR starts the

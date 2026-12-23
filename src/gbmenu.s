@@ -1746,11 +1746,14 @@ patches:
 ; Down its letter, Left / Right the cursor, both wrapping; A B C Option: the end, checked against
 ; PWTAB (GB 01:7126): a match unlocks its racers and the CRAZY Cup (both cups won), then the title;
 ; else back to the menu, the line gone). Sounds (GB 01:70cc-7213): FXMOVE the cursor, the letters;
-; FXSET a value changed, PASSWORD typed, a wrong password. The GB's sign falling in is not ported
-; (the screen shown at once): its sounds neither.
+; FXSET a value changed, PASSWORD typed, a wrong password. The sign first falls in as the TIME OVER
+; one (fall, its tune and sounds: GB, tools/gbmenus.py tover 'opt').
 ; Objects: the 4 cursor cars + the 2 values (OPTREC: 13 records per language) + the letters.
 options:
-	move.w	#1,MSONG.w
+	move.w	LANG,d0
+	add.w	#2*PLANGS,d0		; FSIGNS: TIME OVER, RETRY, then OPTIONS per language
+	bsr	fall
+	clr.w	RSON
 	clr.w	PWE
 	clr.w	PWC
 	bsr	patches

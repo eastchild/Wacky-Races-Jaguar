@@ -81,7 +81,7 @@ written by Claude Code, directed and play-tested by a human.
   the edge; the Game Boy roadside objects are out of reach there too).
 - The Game Boy menus, rebuilt natively (`patches/30_menu.py`, `src/gbmenu.s`, captured by
   `tools/gbmenus.py`): boot logos and credits, animated intro, language sign (6 languages),
-  title with an animated road, the 4 modes and Options, animated racer choice (scrolling
+  title with an animated road, the 4 modes and Options (its sign falls in as on the Game Boy), animated racer choice (scrolling
   scenery and description, transitions), challenge or course choice (Muttley pulls the next sign
   in, the challenges show their courses' pictures in turn), course card (fading in from white),
   then, as on the Game Boy, white, the Wacky Races pattern fading in and sliding off to the right
@@ -120,11 +120,12 @@ written by Claude Code, directed and play-tested by a human.
   does, a fixed gap apart, at the speed of each course's Game Boy pacing list (by difficulty),
   slowed when far ahead of you and brought back when far behind; your place is the number of
   cars ahead, and only the rival (the first car ahead, if close) is shown; it appears on the other
-  side of the road and steers towards you when close. Hitting the rival (projectile or lightning)
+  side of the road and steers towards you when close (for about 40 frames, then it rests a while,
+  shorter in KAMIKAZE). Hitting the rival (projectile or lightning)
   stops the whole convoy for about 2 s.
 - Collisions with the rival as on the Game Boy: the lighter car (each racer has its Game Boy
   weight; with the W shield, always the rival) is knocked aside with a hop; knocked, your car
-  stops and bounces away for about 1 s. Super Burnout's own collisions between vehicles are off.
+  stops and bounces away for about 1 s, tilted. Super Burnout's own collisions between vehicles are off.
 - Opponents' shots, as on the Game Boy (not in Time Trial): the racer just ahead leaves an oil
   slick (stuns you about 2 s: the car swerves left and right) or a bomb (explodes the car) on
   the road; how often depends on that racer and the difficulty. Shields protect.
@@ -298,7 +299,7 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   d'atteinte).
 - Les menus Game Boy, refaits en natif (`patches/30_menu.py`, `src/gbmenu.s`, capturés par
   `tools/gbmenus.py`) : logos et crédits, intro animée, panneau des langues (6 langues), titre
-  avec route animée, les 4 modes et Options, choix du pilote animé (décor et description qui
+  avec route animée, les 4 modes et Options (son panneau tombe comme sur Game Boy), choix du pilote animé (décor et description qui
   défilent, transitions), choix du défi ou du circuit (Diabolo tire le panneau suivant, les défis
   montrent tour à tour les images de leurs courses), carte de la course (en fondu depuis le
   blanc), puis, comme sur Game Boy, du blanc, le motif Wacky Races en fondu qui glisse ensuite
@@ -342,11 +343,12 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   (selon la difficulté), ralenti quand il est loin devant vous et ramené quand il est loin
   derrière ; votre place est le nombre de voitures devant, et seul le rival (la première voiture
   devant, si elle est proche) est affiché ; il apparaît de l'autre côté de la route et se
-  rabat vers vous quand il est proche. Toucher le rival (projectile ou éclair) arrête tout le
+  rabat vers vous quand il est proche (environ 40 images, puis il se repose un moment, moins
+  longtemps en KAMIKAZE). Toucher le rival (projectile ou éclair) arrête tout le
   convoi environ 2 s.
 - Collisions avec le rival comme sur Game Boy : la voiture la plus légère (chaque pilote a son
   poids Game Boy ; avec le bouclier W, toujours le rival) est projetée de côté avec un saut ;
-  projetée, votre voiture s'arrête et rebondit environ 1 s. Les collisions entre véhicules de
+  projetée, votre voiture s'arrête et rebondit environ 1 s, inclinée. Les collisions entre véhicules de
   Super Burnout sont coupées.
 - Tirs adverses, comme sur Game Boy (pas en Time Trial) : le pilote juste devant laisse sur la
   route une flaque d'huile (vous étourdit environ 2 s : la voiture zigzague) ou une bombe (fait

@@ -540,14 +540,14 @@ FSIGN, FCAR = 0x100000, 0x106000  # = gbmenu.s fall: the sign (160x144), the car
 
 def fall(d):
     """TIME OVER / RETRY signs and their fall (tools/gbmenus.py tover): -> (the gradient screen, its
-    palette = all the colours; sign blobs (TIME OVER per language, then RETRY; 160x144, 0 where the
+    palette = all the colours; sign blobs (TIME OVER per language, then RETRY, then OPTIONS; 160x144, 0 where the
     sign is gradient: the screen's line colours show through), car images (blob, phrases, rows, YPOS;
     x from 0, 0 = transparent), frame table (.w wy: sign lines 144 - wy.. on lines 0..wy - 1, .w car
     (-1: none), .w its GB x))."""
     j = json.load(open(os.path.join(d, 'fall.json')))
     ld = lambda n: Image.open(os.path.join(d, n + '.png'))
     bg = ld('fall_bg').convert('RGB')
-    signs = [ld('%s%d' % (k, L)).convert('RGB') for k in ('tover', 'retry') for L in range(LANGS)]
+    signs = [ld('%s%d' % (k, L)).convert('RGB') for k in ('tover', 'retry', 'opt') for L in range(LANGS)]
     cars = [ld('fall_car%d' % k).convert('RGBA') for k in range(len(j['y0']))]
     cols = set(bg.getdata())
     for im in signs:

@@ -1239,7 +1239,7 @@ Next steps (user's list 2026-11-29, in this order):
      (OPTIONS: DIFFICULTY / SPEED value 01:71d9 / 71f7, PASSWORD typed 01:7213, a wrong password
      01:714b; a right one: none); 22 the sign falls / 12 it lands (01:6fd9 / 6fe9, animation scripts:
      the intro's language sign, IFR 986 / 1043 = song 1 + 77 / + 134; the TIME OVER / RETRY sign;
-     OPTIONS' sign too, but its fall is not ported: no sound there). No sound on A / B elsewhere.
+     OPTIONS' sign too: ported 2026-12-20, SMALL GB GAPS CLOSED). No sound on A / B elsewhere.
      tools/gbmusic.py log_sfx(bank, ids) -> msfx12/20/21/22.bin (race effects and waves unchanged,
      byte for byte); music.s: the effect player shared by MENU 1 (state MSFXV $146700, request
      MSFXQ = $100 + id: src/ram.inc; menuin clears it, the race overwrites that RAM); 60_music.py
@@ -1285,6 +1285,32 @@ Next steps (user's list 2026-11-29, in this order):
      contact, crash 427 as before. Shield (GDB writes SHIELD 400 / SHKIND 11 each frame over
      entries 1900-2200): the rock -> BLANK at the contact, no crash, speed kept. arcade_check passes,
      ROM 7ac187720c03.
+   - SMALL GB GAPS CLOSED (2026-12-20, user: "occupe-toi des petits manques par rapport au GB"),
+     committed 2026-12-23. Leftovers of earlier entries:
+     (1) The rival's pursuit REST (GB 01:5c90-5d17, C51C / C51D): its 2-unit steering to the
+     player's line (bump) now runs 40 frames (RCN, VARS+174), then rests RCD (VARS+172) = the shot
+     cooldown by difficulty ($4000 PRO / $1000 KAMIKAZE / $ffff BABY: ecdv), - RATE[its GB id] a frame
+     (01:6289 = 01:6279's values; no / 2 here); RCN cleared while resting, kept otherwise (not on a new
+     rival, not while shoved: GB the same); with the player's GB id 3 only GB id 0 pursues (01:5cc6);
+     skipped while FREEZE (01:5b6e). PyBoy (scratch c51d.py): C51D = C51A = $4000 at the start (PRO),
+     so RCD = ECD there. VJ (scratch restlog.py, ARCADE B held): RCN counts across 3 rivals' approaches,
+     40 -> RCD $4000 down $38 a frame (GB id 5).
+     (2) The car TILTED while it bounces off a rival (GB 01:4612 / 4645: sprite entry byte 0 / 1 of the
+     01:62f6 step instead of the normal $d0 / $d2: $d4 / $d6 on steps 1-6). gbcar.py bounce() forces
+     C526 / C527 in PyBoy -> b1.png ($01) / b2.png ($81): one image per side. Side: PyBoy C1E6 + =
+     right; $81 pushes left (C1E6 87 -> 53), so road.s PB 1 (XLAT up = left) = $81 = b2. 10_cars.py: b
+     frames in the cart, poses + BLISTS (14 x b2, then 14 x b1) per car; carpal stores the player's
+     LISTS / BLISTS in PLV, new entry CODE + 12 pbpose (d0 = 0 / 1 / -1) writes racer 0's GPU groups 0
+     and 1; road.s bump calls it every frame (PBPOSE, 50_road.py). VJ (--cheat PB / PBI forced): both
+     tilts drawn with the car's colours.
+     (3) OPTIONS sign FALL: the GB's OPTIONS entry is the TIME OVER fall (gradient, Dastardly's car, the
+     sign crushes it, song 1, effects 22 / 12) with the same timeline: gbmenus.py tover() records
+     'opt' (title A, sprites off) and asserts it against fall.json for the 6 languages -> optL.png;
+     30_menu.py fall(): FSIGNS = TIME OVER, RETRY, OPTIONS per language; gbmenu options: fall
+     (2 x PLANGS + LANG) before its screen. VJ: fall frames as the GB's, then the menu works.
+     Not ported (not a gap): the player's push stopping at Burnout's road edge (the GB car cannot leave
+     the road either). Also fixed: build.py's "cartridge full" message gives the size asked and the
+     largest hole. ROM d1910f8a68ba (1445 KB free), arcade_check / champ / race2 pass.
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
@@ -1883,10 +1909,10 @@ Next steps (user's list 2026-11-29, in this order):
      Verified in VJ (scratch bumplog.py, long.json, B held, ARCADE): the rival appears opposite
      the player, steers to him from 11 steps, 5 contacts: 4 rival shoves (RB $01 / $81 by side, hop
      RH), 1 player bounce (speed 0, pushed aside, the rival drives off); arcade_check + champ pass
-     (champ on its 2nd run: GDB drop), ROM 8935faf362d5. Shortcuts: the bounce's / shove's sprite
-     frames (1:62f6 bytes 0-1, the car turned) not ported; the player's push stops at Burnout's
-     road edge; the C519 aim count of 5cfb (resets the cooldown by difficulty) not ported; C1FF
-     and C52F ignored. Not checked: the W / ghost cases, ENDURANCE, real hardware.
+     (champ on its 2nd run: GDB drop), ROM 8935faf362d5. Shortcuts: the player's push stops at
+     Burnout's road edge (as the GB car, it cannot leave the road). The bounce's tilted frames and the
+     pursuit's rest (C51C / C51D): done 2026-12-20 (SMALL GB GAPS CLOSED); C1FF = road.s CRASH, C52F =
+     HURT. Not checked: the W / ghost cases, ENDURANCE, real hardware.
    - TIME TRIAL START AND ITEMS CHECKED (2026-12-16, user: "Occupe-toi du depart du Time Trial et des
      objets" = the 2026-12-09 list's (3)). GB (PyBoy, scratch gbtt.py: title Down x3 at 3830-3910, A
      at 3950 / 4170 / 4390 / 4610): TIME TRIAL starts like ARCADE: card, white, pattern, slide, 3 2 1,

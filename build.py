@@ -92,7 +92,8 @@ def alloc(n):
             h[0] = (a + n + 7) & ~7
             return a
     a = EXT_AT[0]
-    assert a + n <= CART + CART_SIZE, 'cartridge full'
+    assert a + n <= CART + CART_SIZE, 'cartridge full: %d bytes asked, extension at %06x, largest hole %d' % (
+        n, a, max((e - s for s, e in HOLES), default=0))
     EXT_AT[0] = (a + n + 7) & ~7
     return a
 

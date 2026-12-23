@@ -1,5 +1,5 @@
 """Extract a racer's car poses from the GB race (PyBoy).
-gbcar.py [racer] -> build/car[N]/{c0a,c0b,l1..l4,r1..r4,x01..x21}.png (RGBA, GB pixels, transparent background)
+gbcar.py [racer] -> build/car[N]/{c0a,c0b,l1..l4,r1..r4,x01..x21,b1,b2}.png (RGBA, GB pixels, transparent background)
 c0a/c0b = straight (the two wheel frames), l/r 1-4 = the 4 steering levels of each side (the GB
 alternates two bounce frames per level; one is kept per level)."""
 import os, sys
@@ -104,6 +104,37 @@ def boom(racer):
     return out
 
 
+def bounce(racer):
+    """The car tilted while it bounces off a rival (GB 01:6299, steps 1-6 of 01:62f6: sprite entry
+    byte 0 for C526 = $01, byte 1 for $81): a bounce forced at HIT -> [image for $01, image for $81]."""
+    out = []
+    for side in (0x01, 0x81):
+        p = gbrace.boot()
+        with open(gbrace.state_path(racer), 'rb') as f:
+            p.load_state(f)
+        got = []
+
+        def hook(ctx):
+            if not got:
+                got.append(gbsprites.render(p, 7)[0])
+        for a in (0x35d8, 0x38db):
+            p.hook_register(0, a, hook, None)
+        p.button_press('a')
+        seen = set()
+        for f in range(1, HIT + 24):
+            if f == HIT:
+                p.memory[0xC526], p.memory[0xC527], p.memory[0xC528], p.memory[0xC525] = side, 0xf6, 0x62, 0
+            got.clear()
+            p.tick(1, False)
+            if f >= HIT + 8:  # step 2 on (the OAM shows the previous frame's)
+                im = car_image(got[0])
+                seen.add(im.tobytes() + bytes(im.size))
+        p.stop(False)
+        assert len(seen) == 1, (racer, side, len(seen))  # one image per side
+        out.append(im)
+    return out
+
+
 def opaque(im):
     """Mask (255 = a sprite pixel) of a sprite layer image."""
     return Image.frombytes('L', im.size, bytes(0 if c == gbsprites.MAGENTA else 255 for c in im.convert('RGB').getdata()))
@@ -133,6 +164,8 @@ def main():
         print(racer, key, len(ims), [i.size for i in lv])
     for k, im in enumerate(boom(racer)):  # x01..x21: the explosion steps (10_cars' crash sequence)
         im.save(os.path.join(out, 'x%02d.png' % (k + 1)))
+    for k, im in enumerate(bounce(racer)):  # b1 / b2: tilted (bounce off a rival, C526 $01 / $81)
+        im.save(os.path.join(out, 'b%d.png' % (k + 1)))
 
 
 if __name__ == '__main__':
