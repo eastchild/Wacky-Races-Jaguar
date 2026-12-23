@@ -149,7 +149,8 @@ Done and verified in JagMCP (not on a real console):
   the user ("oublie BigPEmu").
   Then (2026-12-23, user: a new emulator, jagemu: "essaye de faire tourner la rom dessus") the game
   runs in jagemu, zero or random RAM at power-on: see "JAGEMU" below. ROM f20c54a83ee7.
-  Test in Virtual Jaguar AND jagemu from now on (jagemu shows what VJ hides: time, bus, RAM).
+  Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, committed.
+  Test in Virtual Jaguar AND jagemu from now on, JagMCP for any change to the race ISR (jagemu shows what VJ hides: time, bus, RAM).
 
 ## JAGEMU (2026-12-23): the game on an emulator with real timing
 
@@ -170,7 +171,7 @@ What was wrong (none visible in Virtual Jaguar):
   Burnout's $9c9c rewritten (late.s curve). road.s stands still during the end wipe (TOUT): it
   used the whole frame, the main program never left the race after TIME OVER.
 - late.s: a wait for the GPU with a video interrupt pending takes it off (else the GPU starves) and
-  reruns the ISR at its end; gstop: never restart the GPU inside an OP interrupt (IMASK stays set).
+  reruns the ISR at its end; gstop: see "JagMCP" below.
 - OP: scaled object HEIGHT = rows - 1; REMAINDER >= 1.0 (0 for one line); every object of the list is
   walked at each line (gbmenu's title road: groups behind BRANCH objects); link 0 = the OP runs away.
 - RAM is not zero at power-on: road.s / hud.s / late.s variables cleared at the race module's entry
@@ -184,6 +185,23 @@ TIME OVER -> RETRY -> race, quit -> title; sound level the same with zero / rand
 to). VJ: arcade_check, champ, race2, pause_quit pass. Not checked: real hardware, 2 players,
 whole races on all 9 courses in jagemu. Left: `--audit` warns of 68000 writes to Jerry's RAM while
 the DSP runs (single writes may be lost under load: not seen).
+
+### JagMCP (2026-12-23, committed right after c676333): ROM 968826277f30
+The user asked if the game starts in JagMCP: it had not been tested. Menus passed, but every race of
+f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP is PAL (50 Hz).
+- Cause: our late.s gstop let the GPU end its OP interrupt when stopped inside it. Its OBF write
+  ($f00026) just after the new OLP stops the object processor for good (no list write-back, no GPU
+  interrupt). Swapping olp and gstop is NOT enough (black some frames later). Fix: G_CTRL = 0 at once.
+- A late ISR (display on) froze it for good too. Fix: gstop writes OBF first, BEFORE G_CTRL = 0 (after:
+  no effect). Checked with forced delays (0-12 ms, one frame in 16): each late frame is lost, the next is
+  right, in JagMCP (OBF patched in a live session) and jagemu NTSC / PAL (patched ROM).
+- Checked on 968826277f30: JagMCP ARCADE and TIME TRIAL, Arkansas, ~700 / ~650 frames from the start wipe;
+  jagemu timing, random RAM, win / TIME OVER / quit, TIME TRIAL, PAL; VJ tests. Not checked in JagMCP: a
+  whole race, the other courses (slots 1 / 2 froze there on 2026-11-27), 2 players.
+- Open, PAL only (jagemu too): the start wipe stops above the bottom ~15 % (road and car seen under it).
+- Method: count GPU ISRs is not enough, LOOK at the picture some 50 frames later. A race is ~2030 frames
+  from power-on (7-10 min); `cpu` breakpoints and `memory_write` in a live session save reboots; the
+  course card waits for a button.
 
 Next steps (user's list 2026-11-29, in this order):
 0. (Resolved 2026-11-29) the slots 1/2 freeze is JagMCP-specific (test in Virtual Jaguar).

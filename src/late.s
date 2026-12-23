@@ -7,6 +7,7 @@
 	.68000
 	.include	"ram.inc"
 	.org	0
+OBF	equ	$f00026
 G_FLAGS	equ	$f02100
 G_CTRL	equ	$f02114
 INT1	equ	$f000e0
@@ -48,20 +49,13 @@ vb:	move.w	INT1,d0			; video pending: later
 	st	MISS
 .n:	rts
 
-; before the ISR restarts the GPU: stop it outside of an OP interrupt (a late ISR: the display is on),
-; its IMASK stayed set and no other was served: a frozen picture (road.s mdraw calls it; 2P: $8d1e)
-gstop:	move.l	G_CTRL,d0
-	btst	#0,d0
-	beq.s	.r
+; the ISR's start, after the new OLP. OBF: a late ISR (the display is on) left the object processor waiting for
+; the GPU for good: only the background until the next race (JagMCP); written before the stop (after it: no
+; effect). Then the GPU stopped at once, even in its OP interrupt (left to end it, the same freeze), and
+; G_FLAGS (Burnout: G_FLAGS first). (road.s mdraw calls it; 2P: $8d1e)
+gstop:	move.w	#0,OBF
 	move.l	#0,G_CTRL
-	move.l	G_FLAGS,d0
-	btst	#3,d0			; IMASK
-	beq.s	.r
-	move.l	#1,G_CTRL		; go on to its end
-	move.w	#$101,INT1		; (this ISR's own interrupt: the priority back to normal)
-	move.w	d0,INT2
-	bra.s	gstop
-.r:	move.l	#$4080,G_FLAGS		; the instruction it replaces
+	move.l	#$4080,G_FLAGS		; the instruction it replaces
 	rts
 
 ; Burnout's $9c9c: +$44(a0) += the curvatures (4th byte of the TRKB records) from distance d2 to d1,

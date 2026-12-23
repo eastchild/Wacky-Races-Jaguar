@@ -202,6 +202,7 @@ is copied to `../output` as `Wacky Races (Jaguar - Burnout engine).j64`.
   the 8 places' points), or with `race2` ARCADE's 2nd course (each on-road object once, ~2 min).
 - The ROM also runs in jagemu, an emulator with the console's timing and random RAM at power-on
   (`jagrun --dirty-start 7`): it shows late frames and unset variables that Virtual Jaguar hides.
+  It runs in JagMCP too (cycle-accurate, PAL, ~5 frames/s): menus, ARCADE and TIME TRIAL checked.
 
 ### Legal
 
@@ -434,7 +435,8 @@ autres éléments Game Boy (plusieurs minutes ; un élément est refait quand so
   ARCADE (chaque objet sur la route présent une seule fois, ~2 min).
 - La ROM tourne aussi dans jagemu, un émulateur qui respecte les temps de la console et peut démarrer
   avec une RAM aléatoire (`jagrun --dirty-start 7`) : il montre les trames en retard et les
-  variables non initialisées que Virtual Jaguar cache.
+  variables non initialisées que Virtual Jaguar cache. Elle tourne aussi dans JagMCP (fidèle au
+  cycle près, PAL, ~5 trames/s) : menus, ARCADE et TIME TRIAL vérifiés.
 
 ### Mentions légales
 
