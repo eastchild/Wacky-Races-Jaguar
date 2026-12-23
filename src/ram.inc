@@ -9,7 +9,9 @@ RVARS	equ	$161e20			; road.s VARS (after hud.s's)
 TOUT	equ	RVARS+36		; .w road.s: frames since the race was lost (TIME 0 / ENDURANCE out)
 WIPEN	equ	228			; then the GB's wipe (hud.s), these frames, then the race is left
 					; (= build/gbmenu/wipe.json, tools/gbmenus.py wipe: 40_hud.py asserts)
-HELD	equ	RVARS+6			; .w item held / shown by the roulette (GB C529), 0 = none
+ESPD	equ	RVARS+176		; .w road.s engsp: the GB speed (C1D3) the engine's pitch follows (music.s)
+BV	equ	RVARS+14	; .w road.s: turbo bonus (GB C1D1; music.s: the engine's pitch)
+HELD	equ	RVARS+6		; .w item held / shown by the roulette (GB C529), 0 = none
 LEFT	equ	RVARS+68		; .w ENDURANCE: racers left (GB C52C: 8)
 EPOS	equ	RVARS+72		; .w ENDURANCE: the player's place among the racers left (GB C52B), 0 before the line
 TTF	equ	RVARS+78		; .l VBlanks since the start (hud.s TIME TRIAL clock; Burnout's race

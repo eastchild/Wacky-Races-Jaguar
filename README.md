@@ -166,7 +166,8 @@ written by Claude Code, directed and play-tested by a human.
   sound effects (motorbike engines, skids, crashes) and its speech ("best time"...) are off;
   in the race, the Game Boy's sound effects play as on the Game Boy (engine, countdown, roulette,
   items, explosions, ramp, obstacles, collisions with other racers, projectile hits, opponents'
-  shots, stunned), and in the menus too (cursor, options and password, the falling signs).
+  shots, stunned), and in the menus too (cursor, options and password, the falling signs). Unlike
+  the Game Boy, the engine keeps running under the roulette's sound (its own mixer voice).
 
 ### Building
 
@@ -393,7 +394,8 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   formes d'onde du Game Boy. Les bruitages de Super Burnout (moteurs de moto, dérapages, chocs) et ses voix
   (« best time »...) sont coupés ; en course, les bruitages du Game Boy jouent comme sur
   Game Boy (moteur, décompte, roulette, objets, explosions, tremplin, obstacles, chocs avec
-  les autres pilotes, projectiles qui touchent, tirs adverses, étourdissement).
+  les autres pilotes, projectiles qui touchent, tirs adverses, étourdissement). Contrairement
+  au Game Boy, le moteur continue pendant le son de la roulette (il a sa propre voix du mixeur).
 
 ### Compilation
 

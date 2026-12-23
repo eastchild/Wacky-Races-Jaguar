@@ -61,6 +61,14 @@ def apply(mods):
     nxt = struct.unpack('>I', m[0xc26a - 0x8000:0xc26e - 0x8000])[0]
     for a in (XCLUT, HCRASH, PBPOSE):  # bra.w xclut / hcrash / pbpose (10_cars.py)
         assert m[a - 0x8000:a - 0x7ffe].hex() == '6000', hex(a)
+    # the engine's GB speed (road.s engsp): per GB racer id, its 01:4731 struct's max on the flat, brake and
+    # acceleration by surface (words +0, +6..+10, +12..+16)
+    engt = b''
+    for i in range(8):
+        p = struct.unpack('<H', gb[0x4731 + 2 * i:0x4733 + 2 * i])[0]
+        w = struct.unpack('<9h', gb[p:p + 18])
+        assert 460 <= w[0] <= 520 and all(v < 0 for v in w[3:6]) and all(v > 0 for v in w[6:9]), (i, w)
+        engt += struct.pack('>7h', w[0], *w[3:9])
     bolts = gb[0x469a:0x469a + 120]  # bank 1: the lightning's bolt by C1FB 0-119 (01:4555 reads 01:4698 + C1FB + 2)
     # the GB opponents' convoy per course (tools/gbpack.py; road.s pack): index slot + 9 x set (20_tracks.py
     # SETS), 0 = none (TIME TRIAL). +6 = the last step of segment CB54 / 4 (GB C1D7 - $cc00 <= CB54)
@@ -75,7 +83,7 @@ def apply(mods):
                     BLANK=r['blank'], EDGE8=r['edge'] >> 8, NEXT=nxt,
                     MISST=cart(bytes(t for ts in r['miss'] for t in ts)), FIRECOL=FIRECOL, MXOFF=cart(struct.pack('>%dh' % len(r['mxoff']), *r['mxoff'])), CAR=r['car'],
                     SURFS=cart(struct.pack('>%dI' % len(surfs), *surfs)), JUMPS=jumps, J1=j1, J2=j2, DLIST=hi << 16 | lo, XCLUT=XCLUT,
-                    HCRASH=HCRASH, PBPOSE=PBPOSE, BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs)),
+                    HCRASH=HCRASH, PBPOSE=PBPOSE, ENGT=cart(engt), BOLTT=cart(bolts), PACKS=cart(struct.pack('>36I', *packs)),
                     DEPTHS=cart(struct.pack('>%dI' % len(depths), *depths)), TRACK=r['track'], GROUNDRAM=r['groundram']))
     put(m, 0xc26a, struct.pack('>I', code))
     # road.s mdraw (code + 4) moves the missile entry while the GPU is idle: the VBlank ISR starts the

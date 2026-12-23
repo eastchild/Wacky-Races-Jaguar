@@ -22,11 +22,11 @@
 ; the ramp jump (01:538e, kind 9): see surf / ramp. Speeds: GB unit x SPK (Burnout's full ~3370 = the
 ; GB's ~488). Opponents' shots: see eshot (drawn by the missile entry while no missile flies).
 ; Symbols: ROADS ITEMS OBJS BLANK EDGE8 NEXT MISST FIRECOL MXOFF CAR SURFS JUMPS J1 J2 DLIST
-; XCLUT HCRASH PBPOSE BOLTT PACKS DEPTHS TRACK GROUNDRAM.
+; XCLUT HCRASH PBPOSE ENGT BOLTT PACKS DEPTHS TRACK GROUNDRAM.
 	.68000
 	.include	"ram.inc"
 	.org	0
-VARS	equ	RVARS			; after hud.s's (free race RAM); +6 HELD, +68 LEFT, +72 EPOS, +78 TTF: ram.inc
+VARS	equ	RVARS			; after hud.s's (free race RAM); +6 HELD, +14 BV, +68 LEFT, +72 EPOS, +78 TTF: ram.inc
 PTR	equ	VARS			; .l next table entry
 LASTE	equ	VARS+4			; .w player's entry (+ HLEAD) at the last frame
 ; GB contacts (01:50dd) happen at distance $70-$77, 8 GB steps before an object passes the car ($78:
@@ -36,7 +36,6 @@ HLEAD	equ	7
 ROUL	equ	VARS+8			; .w GB C1F1
 RIDX	equ	VARS+10			; .w GB C1F2
 BOOST	equ	VARS+12			; .w turbo frames (GB C1D0)
-BV	equ	VARS+14			; .w turbo bonus (GB C1D1)
 SHIELD	equ	VARS+16			; .w shield frames (GB C1F3 / C1F4)
 FREEZE	equ	VARS+18			; .w opponents stopped (GB C1FB)
 MT	equ	VARS+20			; .w projectile frames left (0 = none)
@@ -84,6 +83,8 @@ RH	equ	VARS+166		; .w the rival's hop (px), vdesc
 RGAP	equ	VARS+168		; .w the rival's lead on the player, GB steps (GB $77 - FF8A), -1 = none
 RCD	equ	VARS+172		; .w the rival's rest between two pursuits (GB C51D; HURT is +170)
 RCN	equ	VARS+174		; .w its pursuit frames (GB C51C)
+ESURF	equ	VARS+178		; .w surf -> engsp: 0 road, 1 river, 2 ice (GB C1E0 / 2), 3 bridge (capped)
+SREF	equ	VARS+180		; .w engsp: Burnout's top speed reached since the line (the pitch's cap)
 GU	equ	EDGE8*256/88		; a GB lateral unit in racer +$28 units (20_tracks.py EDGE)
 GSTEP	equ	27			; position units per GB step (20_tracks.py STEP 0.85 entries)
 STV	equ	640			; lateral move per frame at full steering (measured at full speed)
@@ -150,6 +151,11 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 	bsr	ecd
 	move.w	ECD,RCD			; (GB: C51D = C51A at the start, PyBoy)
 	clr.w	RCN
+	clr.w	SREF
+	clr.w	ESURF			; the engine's GB speed runs from the start, not the line (the grid
+	move.w	d1,-(sp)		; is ~200 frames behind it): 0 until then (Burnout's speed 0)
+	bsr	engsp
+	move.w	(sp)+,d1		; (the player's entry: .skip)
 	move.l	XLAT,PREVX
 	move.l	SPEED,LASTSP
 .skip:	cmp.w	(a0),d1			; next = first entry past the player
@@ -181,6 +187,7 @@ road:	movem.l	d0-d7/a0-a6,-(sp)
 .ne:	bsr	rules
 	bsr	surf
 	bsr	bump
+	bsr	engsp
 .out:	bsr	vdesc
 	moveq	#-1,d0			; the W shield's colours: GB C1F4 & 15 (C1F4 = SHIELD / 2)
 	tst.w	SHIELD
@@ -1377,6 +1384,7 @@ swap:	lea	(a2,d6.w),a4
 ; (GB: the pad held at take-off; racer id 2 steers), accelerating.
 surf:	addq.w	#1,SFRM
 	clr.w	JUMPH
+	clr.w	ESURF
 	bsr	gbid
 	moveq	#6,d5			; grip 6/6
 	tst.w	CRASH
@@ -1427,10 +1435,11 @@ surf:	addq.w	#1,SFRM
 	cmpi.w	#3,d3
 	beq.s	.ice
 	tst.w	SHIELD
-	bne.s	.lat
+	bne	.lat
 	cmpi.w	#2,d3
 	beq.s	.brid
 	bsr	half			; 1 river
+	move.w	#1,ESURF
 	move.l	#RCAP,d6
 	moveq	#RDEC,d7
 	bsr	capsp
@@ -1438,6 +1447,7 @@ surf:	addq.w	#1,SFRM
 	bra.s	.lat
 .brid:	cmpi.w	#1,d4
 	beq.s	.lat
+	move.w	#3,ESURF
 	move.l	#BIG,d6
 	moveq	#BDEC,d7
 	bsr	capsp
@@ -1446,6 +1456,7 @@ surf:	addq.w	#1,SFRM
 	move.w	#1,JUMPH
 	bra.s	.lat
 .ice:	bsr	half
+	move.w	#2,ESURF
 	moveq	#1,d5
 	bra.s	.lat
 .lava:	tst.w	SHIELD
@@ -1488,6 +1499,80 @@ surf:	addq.w	#1,SFRM
 	move.l	d1,XLAT
 .end:	move.l	XLAT,PREVX
 	move.l	SPEED,LASTSP
+	rts
+
+; engsp (every race frame from the line): the GB speed C1D3 the engine's pitch follows (music.s; GB
+; 01:41fe-435f), not Burnout's (~6 x slower to its top, ~16 % above the GB's): ENGT = the player's GB
+; id's 01:4731 words: max on the flat, brake and acceleration by surface (C1E0 0 / 2 / 4). The car
+; stopped (Burnout's speed 0: start, bounce, crash) -> 0. Pad: C brakes, B accelerates, else -1.
+; Shortcut: the hills' max (uphill / downhill words) not kept. Capped at max x SPEED / SREF: the pitch
+; drops with the car (Burnout's walls, off-road, coasting), rises back at its pace.
+engsp:	move.w	ESPD,d0
+	tst.l	SPEED
+	beq	.zero
+	bsr	gbid
+	mulu	#14,d4
+	lea	ENGT,a1
+	adda.w	d4,a1
+	moveq	#-4,d1			; race over (GB 01:468b), bouncing (01:4691)
+	tst.w	RESULT
+	bne	.add
+	tst.w	FEND
+	bne	.add
+	tst.w	PB
+	bne.s	.add
+	moveq	#-8,d1			; exploding (01:468d)
+	tst.w	CRASH
+	bne.s	.add
+	move.w	ESURF,d2
+	cmpi.w	#1,d2
+	bne.s	.nr
+	cmpi.w	#$80,d0			; river above $80 (01:4689)
+	bcc.s	.add
+.nr:	cmpi.w	#3,d2
+	bne.s	.sf
+	moveq	#-2,d1			; bridge above $140 (01:468f)
+	cmpi.w	#$140,d0
+	bcc.s	.add
+	moveq	#0,d2			; (else the road's words)
+.sf:	add.w	d2,d2
+	tst.w	JT
+	bne.s	.thr			; in the air: the pad held (GB 01:41db)
+	move.w	#$81fb,$f14000		; C (pad column bit 1, active low): brake (GB 01:42f6)
+	move.l	$f14000,d3
+	btst	#1,d3
+	bne.s	.nbk
+	move.w	2(a1,d2.w),d1
+	bra.s	.add
+.nbk:	move.w	#$81fd,$f14000		; B: accelerate (GB 01:430a), else coast -1
+	move.l	$f14000,d3
+	moveq	#-1,d1
+	btst	#1,d3
+	bne.s	.add
+.thr:	moveq	#-1,d1
+	cmp.w	(a1),d0
+	bhi.s	.add			; above the max: -1 (GB 01:4319)
+	add.w	8(a1,d2.w),d0
+	cmp.w	(a1),d0
+	bls.s	.cap
+	move.w	(a1),d0
+	bra.s	.cap
+.add:	add.w	d1,d0
+	bpl.s	.cap
+.zero:	moveq	#0,d0
+	bra.s	.st
+.cap:	move.w	SPEED+2,d2		; the car slowed (walls, off-road, coasting): at most the max x
+	cmp.w	SREF,d2			; Burnout's speed / its top reached (SREF, ratchets up)
+	bls.s	.cf
+	move.w	d2,SREF
+.cf:	tst.w	SREF
+	beq.s	.st
+	mulu	(a1),d2
+	divu	SREF,d2
+	cmp.w	d2,d0
+	bls.s	.st
+	move.w	d2,d0
+.st:	move.w	d0,ESPD
 	rts
 
 ; half the acceleration of this frame

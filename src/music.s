@@ -18,7 +18,6 @@
 	.68000
 	.include	"ram.inc"
 	.org	0
-SPEED	equ	RBASE+$0c		; the player's speed (racer 0 +$0c; RBASE: 90_racers.py)
 VOICE	equ	$f1bbb8			; DSP voices, $80 each: +0 .l pointer (long-aligned), +4 end, +8 loop
 					; length, +$c step 16.16, +$10 fraction | byte shift, +$14 volume, +$18 pan
 	.if	MENU
@@ -36,6 +35,7 @@ MCH	equ	MV+4			; 4 x .l channel: vol << 16 | sel << 11 | f
 MON	equ	MV+20			; .b race: the driver started (0 at the race's first frame)
 MCUR	equ	MV+24			; .w menus: the tune playing
 EJ	equ	MV+48			; .b race: the engine's jitter (GB C32F)
+FXID	equ	MV+49			; .b race: the effect playing's GB id
 SPTR	equ	FXV			; .l the effect's next frame (0 = none)
 SCH	equ	FXV+4			; 4 x .l its channels (vol $ff: not held, the tune's / engine's)
 JACT	equ	MV+46			; .w race: 3 = the start jingle playing; JING = MV+44 (ram.inc)
@@ -114,6 +114,9 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	beq.s	.sp			; per channel priorities, 20:7d6e byte 4, not kept)
 	clr.w	FXQ
 	and.w	#$ff,d0
+	.if	MENU=0
+	move.b	d0,FXID
+	.endif
 	lsl.w	#3,d0
 	lea	SFXS,a0
 	move.l	(a0,d0.w),SPTR
@@ -146,11 +149,40 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	bra.s	.ve
 .ne:
 	.if	MENU=0
-	cmp.w	#1,d2			; GB channel 3: the GB race's effects hold it (the tunes' part there,
-	bne.s	.ve			; 3 repeated notes, is never heard): the engine
-	bsr	engine
+	cmp.w	#1,d2			; GB channel 3: only the effects (the tunes' part there, 3 repeated
+	bne.s	.ve			; notes, is never heard: the GB's engine holds it)
+	moveq	#0,d3
 	.endif
-.ve:	move.l	d3,d0
+.ve:	bsr	voice
+	lea	$80(a2),a2
+	lea	260(a3),a3
+	dbra	d2,.v
+	.if	MENU=0
+	lea	-2*260(a3),a3		; voice 4: the engine on channel 3's tables; an effect holding
+	bsr	engine			; channel 3 cuts it (GB), but the roulette's ($0e, user: the
+	cmpi.b	#$ff,-7(a4)		; engine heard with it)
+	beq.s	.eng
+	cmpi.b	#$0e,FXID
+	beq.s	.eng
+	moveq	#0,d3
+.eng:	bsr	voice
+	.endif
+	bra.s	.out
+.mute:
+.mute0:	lea	VOICE+$14,a2
+	moveq	#3+1-MENU,d2		; (race: the engine's voice 4 too)
+.m:	clr.l	(a2)
+	lea	$80(a2),a2
+	dbra	d2,.m
+.out:	movem.l	(sp)+,d0-d4/a0-a4
+	.if	MENU
+	rts
+	.else
+	jmp	MDRAW
+	.endif
+
+; d3 = a GB channel's state (vol << 16 | sel << 11 | f) -> the DSP voice a2 (a3 = its CHT); d0 d1 d4 a0
+voice:	move.l	d3,d0
 	swap	d0			; vol
 	moveq	#0,d1
 	move.b	d0,d1
@@ -175,7 +207,7 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	move.l	4(a0),d4		; at the next frame.
 	add.l	d4,d4
 	cmp.l	d4,d1
-	bcs.s	.nx
+	bcs.s	.e
 	move.l	(a0)+,d1
 	move.l	(a0),d4
 	move.l	d4,8(a2)
@@ -184,26 +216,13 @@ music:	movem.l	d0-d4/a0-a4,-(sp)
 	moveq	#24,d4
 	move.l	d4,$10(a2)		; from the long's first byte
 	move.l	d1,(a2)
-	bra.s	.nx
+.e:	rts
 .off:	clr.l	$14(a2)
-.nx:	lea	$80(a2),a2
-	lea	260(a3),a3
-	dbra	d2,.v
-	bra.s	.out
-.mute:
-.mute0:	lea	VOICE+$14,a2
-	moveq	#3,d2
-.m:	clr.l	(a2)
-	lea	$80(a2),a2
-	dbra	d2,.m
-.out:	movem.l	(sp)+,d0-d4/a0-a4
-	.if	MENU
 	rts
-	.else
-	jmp	MDRAW
 
+	.if	MENU=0
 ; the GB's engine (20:4c43, PyBoy): f = C334 x 8 + (C32F & $7f), C32F = (C32F + $18) ^ $4c every
-; frame; C334 = (C1D1 + the speed C1D3) / 4 (01:4063; C1D1 stayed 0: not kept); wave ESEL, level
+; frame; C334 = (C1D1 + the speed C1D3) / 4 (01:4063; C1D1 = the turbo bonus: BV, C1D3: ESPD); wave ESEL, level
 ; 100 %; from the countdown (GB: 5 frames before the "3") to the line (GB: silent at the finish)
 ; -> d3 (channel state, 0 = silent); d0-d1 used
 engine:	moveq	#0,d3
@@ -216,9 +235,9 @@ engine:	moveq	#0,d3
 	eori.b	#$4c,d0
 	move.b	d0,EJ
 	and.w	#$7f,d0
-	move.l	SPEED,d1		; Burnout units (< 65536) -> GB speed / 4
-	mulu	#10,d1
-	divu	#4*SPK,d1
+	move.w	ESPD,d1			; the GB speed (road.s engsp: not Burnout's, which accelerates
+	add.w	BV,d1			; ~6 x slower and higher), + the turbo bonus (GB C1D1, road.s), / 4
+	lsr.w	#2,d1
 	and.w	#$ff,d1
 	lsl.w	#3,d1
 	add.w	d1,d0

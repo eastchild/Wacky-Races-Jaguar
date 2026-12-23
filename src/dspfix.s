@@ -1,5 +1,5 @@
-; DSP mixer fix (patches/60_music.py): at each pass's start (jump from $f1b128), voices 0-3 (the GB
-; channels, src/music.s) whose pointer is off their sample [end - loop, end + loop) restart at its
+; DSP mixer fix (patches/60_music.py): at each pass's start (jump from $f1b128), voices 0-4 (the GB
+; channels + the race's engine, src/music.s) whose pointer is off their sample [end - loop, end + loop) restart at its
 ; start. music.s sets the pointer when the sample changes, but the mixer writes each voice's pointer
 ; back at the end of its pass: a write during the pass was undone, and the voice played the bytes
 ; below / above its sample (other samples: a buzz) for up to tens of frames (DSP / VBlank phases).
@@ -10,7 +10,7 @@
 	.org	$f1b406
 	movei	#$f1bbb8,r14
 	movei	#$80,r6
-	moveq	#3,r5
+	moveq	#4,r5
 .lp:	move	pc,r7			; (rmac -fr: no movei of a label)
 	load	(r14+2),r2		; loop length (0: one-shot, left alone)
 	load	(r14),r0		; pointer

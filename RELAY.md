@@ -1286,7 +1286,7 @@ Next steps (user's list 2026-11-29, in this order):
      entries 1900-2200): the rock -> BLANK at the contact, no crash, speed kept. arcade_check passes,
      ROM 7ac187720c03.
    - SMALL GB GAPS CLOSED (2026-12-20, user: "occupe-toi des petits manques par rapport au GB"),
-     committed 2026-12-23. Leftovers of earlier entries:
+     committed 2026-12-23. Four leftovers of earlier entries:
      (1) The rival's pursuit REST (GB 01:5c90-5d17, C51C / C51D): its 2-unit steering to the
      player's line (bump) now runs 40 frames (RCN, VARS+174), then rests RCD (VARS+172) = the shot
      cooldown by difficulty ($4000 PRO / $1000 KAMIKAZE / $ffff BABY: ecdv), - RATE[its GB id] a frame
@@ -1303,14 +1303,46 @@ Next steps (user's list 2026-11-29, in this order):
      LISTS / BLISTS in PLV, new entry CODE + 12 pbpose (d0 = 0 / 1 / -1) writes racer 0's GPU groups 0
      and 1; road.s bump calls it every frame (PBPOSE, 50_road.py). VJ (--cheat PB / PBI forced): both
      tilts drawn with the car's colours.
-     (3) OPTIONS sign FALL: the GB's OPTIONS entry is the TIME OVER fall (gradient, Dastardly's car, the
+     (3) Engine pitch + the turbo bonus (GB 01:4063: C334 = (C1D1 + C1D3) / 4): music.s engine adds BV
+     (moved to ram.inc). Then ENGINE ON THE GB SPEED (user: "le son du moteur est bizarre"): the GB
+     (PyBoy, scratch gbeng.py, hook 20:4cc4) reaches its max 472 (racer 0 = GB id 1) in ~100 frames,
+     f = C334 x 8 + jitter 944-1071; Burnout's speed needed ~10 s to reach that and went on to 549, so
+     the pitch climbed for 15 s and ended ~3 semitones higher. Now road.s engsp simulates GB C1D3 in
+     ESPD (ram.inc, VARS+176): ENGT = per-GB-id max flat / brake x3 / accel x3 from 01:4731 (50_road.py),
+     B accelerates (or JT), C brakes, else coast -1; fixed -4 race over / bouncing, -8 exploding,
+     river -8 above $80, bridge -2 above $140 (ESURF set by surf); 0 while Burnout's SPEED is 0. Called
+     every frame, before the line too (.home: the grid is ~200 frames behind it; keeps d1). music.s
+     uses ESPD + BV. VJ (scratch jeng2.py): +5 a frame from the start, 472 at ~140 frames, coast -1,
+     brake ~-5. Brake / accel entry by surface (ESURF: road 0, river 1, ice 2, as GB C1E0 0 / 2 / 4).
+     shortcut: the hills' max (01:4731 +2 / +4) is not simulated (flat max).
+     Then (user: "fais baisser le son quand la voiture ralentit"): ESPD capped at max x SPEED / SREF
+     (road.s VARS+180: Burnout's top speed reached since the line, ratchets up; cleared in .home, so
+     the start keeps the GB's fast climb). Walls, off-road, coasting lower the pitch with the car, it
+     rises back at Burnout's pace. VJ (scratch jeng4.py, "b:500,b+left:700,b:500,:300"): hit at ttf
+     1145, SPEED 3792 -> 272, ESPD 472 -> 35, back up with the car; B released: ESPD 369 -> 0 with
+     SPEED. ROM 0da7f7630136, arcade_check / champ / race2 pass.
+     Then ENGINE UNDER THE EFFECTS (user: the engine with the roulette's sound; NOT the GB, whose
+     effects take channel 3 from the engine, C264 bit 0): music.s plays the engine on DSP voice 4
+     (free: the mixer does voices 0-9, the GB channels are 0-3) with channel 3's CHT, every race
+     frame; voice 2 (channel 3) = the effects only (its tune part stays unheard, as before); the
+     voice code is now the subroutine voice; pause mutes voice 4 too; dspfix.s checks voices 0-4.
+     VJ (scratch jv4.py, "b:3000"): roulette ROUL 6-114, voice 2 the effect, voice 4 the engine
+     (full volume, step moving), voice 2 silent after. ROM 4441b1f61ffc, arcade_check / champ /
+     race2 / pause_quit pass. Then limited to the roulette (user: "limite le moteur continu à la
+     roulette uniquement"): music.s FXID (MV+49, .b) = the effect playing's GB id; voice 4 is
+     silenced while an effect holds channel 3 (SCH entry 3 vol not $ff), unless FXID = $0e. VJ
+     (jv4.py): $0e engine on with the effect; $0f (ready) holds channel 3 -> engine cut, as on
+     the GB; 7 (contact) does not hold it -> engine on, as on the GB. ROM 8bbefe199e87,
+     arcade_check / champ / race2 / pause_quit pass.
+     (4) OPTIONS sign FALL: the GB's OPTIONS entry is the TIME OVER fall (gradient, Dastardly's car, the
      sign crushes it, song 1, effects 22 / 12) with the same timeline: gbmenus.py tover() records
      'opt' (title A, sprites off) and asserts it against fall.json for the 6 languages -> optL.png;
      30_menu.py fall(): FSIGNS = TIME OVER, RETRY, OPTIONS per language; gbmenu options: fall
      (2 x PLANGS + LANG) before its screen. VJ: fall frames as the GB's, then the menu works.
      Not ported (not a gap): the player's push stopping at Burnout's road edge (the GB car cannot leave
      the road either). Also fixed: build.py's "cartridge full" message gives the size asked and the
-     largest hole. ROM d1910f8a68ba (1445 KB free), arcade_check / champ / race2 pass.
+     largest hole. ROM d1910f8a68ba (1445 KB free), arcade_check / champ / race2 pass; with the
+     engine on the GB speed: ROM f60c9b621e38 (1444 KB free), the 3 checks pass.
    - Not verified before: the
      GB "1ST" at the line and the wipe: done 2026-12-12 ("GB END OF RACE"); the last text line sits at the
      bottom edge of Virtual Jaguar's visible area (as every menu screen's last rows).
@@ -1620,7 +1652,7 @@ Next steps (user's list 2026-11-29, in this order):
      parenthesised. Verified in Virtual Jaguar (scratch jeng.py): volume 46080 from countdown
      frame 11, step 2685-2772 at rest (jitter), ~5400 at speed 3385 (= GB f ~1040, 65 Hz), 0
      after RESULT; arcade_check and champ pass (ROM a377697caa9b).
-     Not done: C1D1, 2 players. Not heard (no audio dump). Engine wave per racer: see GB RACE
+     Not done: 2 players (C1D1: done 2026-12-20, SMALL GB GAPS CLOSED). Not heard (no audio dump). Engine wave per racer: see GB RACE
      EFFECTS.
    - GB RACE EFFECTS (2026-12-05, user: "ajoute aussi les autres bruitages GB de la course").
      GB: effects start with 0:00c3 (B = id -> 20:4015 -> 4de1); definition 20:7d6e, 5 bytes: the
