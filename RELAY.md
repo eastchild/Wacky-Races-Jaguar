@@ -149,7 +149,7 @@ Done and verified in JagMCP (not on a real console):
   the user ("oublie BigPEmu").
   Then (2026-12-23, user: a new emulator, jagemu: "essaye de faire tourner la rom dessus") the game
   runs in jagemu, zero or random RAM at power-on: see "JAGEMU" below. ROM f20c54a83ee7.
-  Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, committed.
+  Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, and the PAL wipes: ROM 750ace9a618e (current), committed.
   Test in Virtual Jaguar AND jagemu from now on, JagMCP for any change to the race ISR (jagemu shows what VJ hides: time, bus, RAM).
 
 ## JAGEMU (2026-12-23): the game on an emulator with real timing
@@ -198,7 +198,10 @@ f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP 
 - Checked on 968826277f30: JagMCP ARCADE and TIME TRIAL, Arkansas, ~700 / ~650 frames from the start wipe;
   jagemu timing, random RAM, win / TIME OVER / quit, TIME TRIAL, PAL; VJ tests. Not checked in JagMCP: a
   whole race, the other courses (slots 1 / 2 froze there on 2026-11-27), 2 players.
-- Open, PAL only (jagemu too): the start wipe stops above the bottom ~15 % (road and car seen under it).
+- PAL wipes (2026-12-24, committed, ROM 750ace9a618e): the start / end wipes stopped at line ~240 of PAL's
+  287 (road and car seen under them). 40_hud.py WH 147 -> 180 rows, the pattern (32-row period) goes on.
+  Seen in jagemu PAL (start, win, TIME OVER) and JagMCP (start); NTSC and VJ checks pass. The menus still
+  leave PAL's bottom lines black (not asked).
 - Method: count GPU ISRs is not enough, LOOK at the picture some 50 frames later. A race is ~2030 frames
   from power-on (7-10 min); `cpu` breakpoints and `memory_write` in a live session save reboots; the
   course card waits for a button.

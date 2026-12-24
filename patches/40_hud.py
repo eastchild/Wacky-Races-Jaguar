@@ -31,7 +31,7 @@ SHARED = ('bonus', 'kmh', 'mph', 'speed', 'tens', 'units', 'posn', 'poss', 'last
 CDX, CDY, CDW, CDH = 56, 32, 104, 68  # = tools/gbcount.py BOX: the countdown's GB area
 CDB, CDOBJ = 0x162000, 0x161f00  # its 8 bpp bitmap and scaled object (32-byte aligned) in free race RAM
 WB, WOBJ = 0x164000, 0x163c00  # the wipe's 1 bpp bitmap (192xWH) and scaled object (free race RAM)
-WH = 147  # rows: past the GB screen's 144 (its last row again) down to the display's last line
+WH = 180  # rows: past the GB screen's 144 (its 32-row pattern goes on) to the display's last line, PAL's too (287)
 
 
 def wipe(p1, p2):
@@ -48,7 +48,7 @@ def wipe(p1, p2):
     n = int(re.search(r'^WIPEN\s+equ\s+(\d+)', open(os.path.join(ROOT, 'src', 'ram.inc')).read(), re.M)[1])
     assert len(fr) == n, (len(fr), n)
     px = Image.open(os.path.join(d, 'wipe.png')).convert('L').load()
-    bits = bytes(sum(128 >> i for i in range(8) if px[(x + i) % 160 if x + i < 160 else x + i - 32, min(y, 143)])
+    bits = bytes(sum(128 >> i for i in range(8) if px[(x + i) % 160 if x + i < 160 else x + i - 32, y if y < 144 else y - 64])
                  for y in range(WH) for x in range(0, 192, 8))
     tab = b''.join(struct.pack('>HHH', XPOS + round(e * HS / 32), rgb16(dk), rgb16(lt)) for e, lt, dk in fr)
     lt, dk = (248, 176, 104), (152, 80, 32)
