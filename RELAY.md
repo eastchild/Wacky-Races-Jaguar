@@ -150,7 +150,8 @@ Done and verified in JagMCP (not on a real console):
   Then (2026-12-23, user: a new emulator, jagemu: "essaye de faire tourner la rom dessus") the game
   runs in jagemu, zero or random RAM at power-on: see "JAGEMU" below. ROM f20c54a83ee7.
   Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, and the PAL wipes: ROM 750ace9a618e, committed. Then Hawaii's road stripe (same part): ROM b4728125f854, committed.
-  Then whole races on the 9 courses in jagemu (2026-12-24): races hung, New York / Michigan never started at 60 Hz. Fixed: ROM f666a107db2e (current), committed. See "WHOLE RACES" in the JAGEMU part.
+  Then whole races on the 9 courses in jagemu (2026-12-24): races hung, New York / Michigan never started at 60 Hz. Fixed: ROM f666a107db2e, committed. See "WHOLE RACES" in the JAGEMU part.
+  Then the picture shift at CHECK POINT banners and a freeze when a bolt appears (same part): ROM f6062b7c5ad8 (current), committed.
   Test in Virtual Jaguar AND jagemu from now on, JagMCP for any change to the race ISR (jagemu shows what VJ hides: time, bus, RAM).
 
 ## JAGEMU (2026-12-23): the game on an emulator with real timing
@@ -239,6 +240,31 @@ f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP 
   (5 places, no late frame); VJ arcade_check / champ / race2 / pause_quit; JagMCP New York, Mississippi (~1200
   frames), Arkansas' line -> podium -> Missouri's start. Not redone on it: quit in jagemu, PAL TIME OVER (both OK
   on the build before), the other courses in JagMCP. Not checked: 2 players, the console, whole races in PAL.
+- WHOLE RACES, ENDURANCE AND CHAMPIONSHIP, JAGEMU NTSC (2026-12-24, same ROM f666a107db2e, measure only): 9 courses
+  each, up to 13000 ISRs, SLOT written at frame 1300 (their course card comes earlier than ARCADE's): no hang, no
+  missing ISR. ISRs > 1.2 ms late (worst, ms), slots 0-8:
+  ENDURANCE 31 (7.7), 22 (4.6), 9 (3.9), 7 (6.2), 85 (5.6), 84 (12.1), 13 (4.9), 5 (3.0), 2 (3.1);
+  CHAMPIONSHIP 0, 0, 0, 2 (4.3), 15 (3.9), 7 (2.0), 1 (2.9), 1 (1.5), 1 (1.6).
+  ENDURANCE: an elimination was undone (EOUT / TOUT cleared) to drive the whole course: all 9 reached the line, 5
+  of them last. CHAMPIONSHIP: 5 reached it, slots 0, 1, 2, 5 still running. The modes' own course chain: not run.
+- PICTURE SHIFT AT CHECK POINT BANNERS, FIXED (2026-12-24, 90_racers.py, committed). A real ENDURANCE elimination stops
+  the car right before the banner: ~158 frames (2.6 s) shifted down at Arkansas and at Michigan. The big banner keeps the
+  object processor on the bus, the frame had no margin left, and a late ISR keeps the next one late. Burnout's per-frame
+  work nobody sees or hears is off (rts): the CLUT flash $9dc6, the hidden HUD's speedometer $dad2 and map dots $ed80, the
+  muted engine sounds $e092: ~3 ms less a frame (Arkansas 13.7 -> 10.7, New York 14.9 -> 11.8 at frame 2400).
+- FREEZE WHEN A BOLT APPEARS / GOES, FIXED (same day, 40_hud.py / 90_racers.py; committed; an OLD bug, in f666a107db2e
+  too). Found by the 21 races on the build with only the fix above (279bd696ef34): ENDURANCE Alaska frozen ~0.2 s, ARCADE
+  Oregon no race ISR for 5+ fields. hud.s rewrites SRC while the GPU may be copying it: a new LINK was several 16-bit
+  writes, the GPU could read half of it ($6ef50 STOP -> $161f00 CDOBJ read as $161f50, Alaska;
+  back, $6ef00, Oregon): the OP followed garbage for ever
+  and took the whole bus. Now STOP ($164700, ours, written by the entry stub), CDOBJ ($161f00) and WOBJ ($163f00) have the
+  same address bits 3-10: a new link is ONE 16-bit write (asserted in 40_hud.py). A bolt forced every other frame, 1500
+  frames of ENDURANCE Alaska: f666a107db2e 8 torn links and 24 stalls, now none.
+- Checked on ROM f6062b7c5ad8 (both fixes), jagemu NTSC: 21 whole races (ARCADE 0-8, ENDURANCE 0-8, CHAMPIONSHIP 3-5),
+  no freeze, no missing ISR, 5 ISRs > 1.2 ms late in all (worst 2.2 ms, single frames); the eliminations at Arkansas and
+  Michigan: 0 late; win / TIME OVER (also PAL), quit, Michigan's finish line, TIME TRIAL; shadetest; VJ arcade_check / champ /
+  race2 / pause_quit. JagMCP (pictures seen): New York ARCADE and TIME TRIAL
+  Arkansas (~1000 race frames), Arkansas' line -> podium -> Missouri's start; no bolt nor CHECK POINT there. Not checked: 2 players, the console, whole races in PAL, the modes' own course chain.
 - Method: count GPU ISRs is not enough, LOOK at the picture some 50 frames later. A race is ~2030 frames
   from power-on (7-10 min); `cpu` breakpoints and `memory_write` in a live session save reboots; the
   course card waits for a button.
@@ -408,7 +434,7 @@ Next steps (user's list 2026-11-29, in this order):
    Burnout: the 1P GPU program ends each list with its HUD bitmap object (GPU `$f03e74`: copies 16
    bytes from ($6d3fc), templates `$aeec0`/`$aeee0`, data `$bb070`/`$be870` 384x64 4 bpp holding
    laps, times, POSITION, the map and the rev counter); patched to copy SRC ($15ffe0, 24 bytes:
-   SCBM 160x48 8 bpp at the menus' scale, LINK = STOP `$6ef50`; the list slot is 32-byte aligned,
+   SCBM 160x48 8 bpp at the menus' scale, LINK = STOP `$164700` since 2026-12-24, Burnout's `$6ef50` before; the list slot is 32-byte aligned,
    seen at $43a0). The 68000 HUD update `$c268` (every frame) starts with jmp hud: SRC (the OP
    rewrites scaled objects), CLUT 241-255 (8 shared colours + 2-4 per portrait), bitmap at
    $160000 (free race RAM up to the song $168ca6; signature + values at $161e00): static part when
@@ -1026,7 +1052,7 @@ Next steps (user's list 2026-11-29, in this order):
        area); carpal N = 8. Ours: road.s top3 / eprog / vdesc 8 racers (top3: the racer with car
        0 = $214e, not $204e), LEFT = 8; hud.s POS cap 8 (40_hud POSTAB FIRST, n/8, LAST); gbmenu
        champ 8 places. $204e (Burnout bike: stats tables) stays 0-6 (Red Max -> 2).
-     - Left at 7 (shortcuts): engine sounds $e0b2 (DSP voices 10-16, voice 17 is another sound:
+     - Left at 7 (all off since 2026-12-24, never run: JAGEMU): engine sounds $e0b2 (DSP voices 10-16, voice 17 is another sound:
        racer 7 silent), the CLUT flash $9dc6 ($9de0 -> moveq #6: entries 13-14, unused by the 2 bpp
        cars; $9ef6 / $9eda keep 7 entries), Burnout's HUD map dots $edb6 and place graphic $d85e
        (hidden by the GB HUD; place 8 jumped to a junk address: off since 2026-12-23, JAGEMU).
@@ -1553,7 +1579,7 @@ Next steps (user's list 2026-11-29, in this order):
      TOUT (moved from road.s) and WIPEN 228 (40_hud asserts it): road.s leaves the race at TOUT =
      WIPEN (was 120). 40_hud.py wipe: WBIT (1 bpp 192x144, 3 phrases: past the GB screen's right =
      past the display), WIPET (XPOS, dark, light), WOT / OBJ3 (the HUD object linked to WOBJ
-     $163c00, bitmap in race RAM (ramcode)), WOF (full cover: the wipe alone). CLUT: the HUD
+     $163f00, bitmap in race RAM (ramcode)), WOF (full cover: the wipe alone). CLUT: the HUD
      moved to 242-255 (8 shared + 4 portrait max + 2 icon), 240 / 241 = the wipe's (1 bpp INDEX
      120; hud.s update writes from 242). hud.s: lost (TOUT, or RESULT $ff once road.s cleared TOUT
      as the race is left) -> wipe before update: slide = OBJ3 in SRC + WOBJ + CLUT 240/241; full
