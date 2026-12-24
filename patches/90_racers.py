@@ -64,10 +64,7 @@ def apply(mods):
                 + bytes.fromhex('4cdf0301' '33f820ae0006e4be' '4e75'))  # movem.l (sp)+,d0/a0-a1 / the original / rts
     RAMCODE[2] = 0  # copied: no more ramcode() after this
     m[0:8] = struct.pack('>HI', 0x4eb9, stub) + bytes.fromhex('4e71')  # jsr stub / nop
-    # 8 racers (Burnout races 7): the count and the 7-racer loops / tables. Left at 7: the engine
-    # sounds ($e0b2: DSP voices 10-16, the next one is another sound; shortcut: racer 7 is silent,
-    # a voice to free if it matters), the CLUT flash ($9dc6, $9ef6 / $9eda: entries 13-14, unused
-    # by the 2 bpp cars), Burnout's HUD map dots ($edb6: hidden by the GB HUD)
+    # 8 racers (Burnout races 7): the count and the 7-racer loops / tables
     def word(a, old, new):
         o = a - 0x8000
         assert m[o:o + len(old) // 2].hex() == old, hex(a)
@@ -80,7 +77,12 @@ def apply(mods):
     word(0xd85e, '3c390006e4c2', '4e750006e4c2')  # rts
     word(0xbe42, '7006', '7007')  # race-start init (speeds $c0b0: 8 words per course, the 8th = the 7th)
     word(0x9d6a, '7e02', '7e03')  # pace of the last racers: 4-6 -> 4-7
-    word(0x9de0, '3e390006e4c0', '7e064e714e71')  # the CLUT flash: racers 0-6 (moveq #6,d7)
+    # Burnout's work nobody sees or hears any more, every frame (~3 ms: a big banner took the frame over 1/60 s,
+    # the picture stayed shifted): off
+    word(0x9dc6, '41f9', '4e75')  # the CLUT flash (entries 13-14: unused by our cars)
+    word(0xdad2, '2039', '4e75')  # the speedometer, drawn in Burnout's hidden HUD
+    word(0xed80, '2079', '4e75')  # the map's dots, same
+    word(0xe092, '2039', '4e75')  # the engine sounds (DSP voices 10-17: volume 0, 60_music.py); $c1ae8 still set before
     # per-racer update: 7 x bsr $b708 unrolled -> the last lea / bsr = jsr a stub doing two
     stub = cart(bytes.fromhex('41e800a4' '4eb90000b708' '41e800a4' '4ef90000b708'))
     word(0x9d3e, '41e800a4610019c4', '4eb9%08x4e71' % stub)
