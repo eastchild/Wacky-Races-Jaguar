@@ -5,7 +5,7 @@
 ; $c268): SRC, the colours, and the bitmap: static part (BONUS, unit) when the racer/unit changes,
 ; the portrait's face, POS, TIME, speed and the LAP ring (race progress) when they change. Symbols from
 ; 40_hud.py: OBJ OBJ3 WOT WOF WXFULL WOBJ WIPET PALS SLIST FACES POSTAB NTAB STAB TENS UNITS SPD RINGTAB TSTART KMHK ITEMT ICOLS TTDIG TTCOL, WIPES NST, countdown: CDIMG
-; CDSEQ NCD CDGO OBJ2 CDB CDOBJ, lightning: BIMG BLEN BOT BCOL, place at the line: PIMG PLEN
+; CDSEQ NCD CDGO OBJ2 CDB CDOBJ, lightning: BIMG BLEN BOT BCOL, place at the line:
 ; POT POTW.
 	.68000
 	.include	"ram.inc"
@@ -108,7 +108,11 @@ cdstart: movem.l	d0-d7/a0-a3,-(sp)
 .wp:	jsr	$8ae6			; one frame, until the GB's start wipe is over (hud: STW)
 	cmp.w	#NST,STW
 	bcs.s	.wp
-	move.w	#-2,CDV
+	lea	BIMG,a0			; the bolts, before the race: copied at the first one the frame took 9 ms more
+	lea	CDB,a1
+	move.w	#BLEN/4-1,d0
+.bi:	move.l	(a0)+,(a1)+
+	dbra	d0,.bi
 	lea	CDIMG,a0		; CDOBJ a valid object: linked a frame before olp fills it, else the OP
 	lea	CDOBJ,a1		; ran away from its link, 0
 	moveq	#5,d0
@@ -127,7 +131,6 @@ LSEC	equ	SIG+14			; race clock seconds counted
 LLAP	equ	SIG+16			; player's laps counted
 ITEMV	equ	SIG+18			; item icon shown
 FACEV	equ	SIG+22			; portrait shown: face | shaken << 8
-CDV	equ	SIG+28			; what CDB holds: $100 the bolts, $200 the places
 LAP	equ	RBASE+$66		; player (racer 0; RBASE: 90_racers.py) +$66: lap, -1 before the line, then 0..
 DIST	equ	RBASE+$24		; +$24: distance in the lap (lap length $20c4)
 SPEED	equ	RBASE+$0c		; +$0c
@@ -607,18 +610,9 @@ item:	move.w	HELD,d0
 	bra	tile
 .nx:	rts
 
-; the lightning's bolt d0 = road.s BOLTV (GB 01:4555): both images into CDB once (CDV = $100: count
-; draws the next race's countdown again), BSTG = BOT[d0 + 3] (CDOBJ for olp: the OP changes scaled
-; objects as it shows them, rewritten before each display), its blues in CLUT 240 / 241 (40_hud.py bolt)
-bolt:	cmp.w	#$100,CDV
-	beq.s	.in
-	move.w	#$100,CDV
-	lea	BIMG,a1
-	lea	CDB,a2
-	move.w	#BLEN/4-1,d1
-.cp:	move.l	(a1)+,(a2)+
-	dbra	d1,.cp
-.in:	addq.w	#3,d0
+; the lightning's bolt d0 = road.s BOLTV (GB 01:4555): images in CDB (cdstart), BSTG = BOT[d0 + 3]
+; (CDOBJ for olp: the OP changes scaled objects as it shows them, rewritten before each display), its blues in CLUT 240 / 241 (40_hud.py bolt)
+bolt:	addq.w	#3,d0
 	mulu	#24,d0
 	lea	BOT,a2
 	adda.w	d0,a2
@@ -639,18 +633,10 @@ plc:	move.w	RESULT.w,d0
 	cmp.w	#3,d0
 .e:	rts
 
-; the place's image at the line, d0 = place - 1 (GB, from the line to the wipe; 40_hud.py places): the 3
-; images into CDB once (CDV = $200), BSTG = POT[d0] (CDOBJ for olp), POTW[d0] (linked to WOBJ) once
+; the place's image at the line, d0 = place - 1 (GB, from the line to the wipe; 40_hud.py places):
+; BSTG = POT[d0] (CDOBJ for olp), POTW[d0] (linked to WOBJ) once
 ; the wipe runs (road.s TOUT)
-place:	cmp.w	#$200,CDV
-	beq.s	.in
-	move.w	#$200,CDV
-	lea	PIMG,a1
-	lea	CDB,a2
-	move.w	#PLEN/4-1,d1
-.cp:	move.l	(a1)+,(a2)+
-	dbra	d1,.cp
-.in:	mulu	#24,d0
+place:	mulu	#24,d0
 	lea	POT,a2
 	tst.w	TOUT
 	beq.s	.st

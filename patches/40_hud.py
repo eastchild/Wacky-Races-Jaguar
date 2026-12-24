@@ -29,8 +29,8 @@ SHARED = ('bonus', 'kmh', 'mph', 'speed', 'tens', 'units', 'posn', 'poss', 'last
 
 
 CDX, CDY, CDW, CDH = 56, 32, 104, 68  # = tools/gbcount.py BOX: the countdown's GB area
-CDB, CDOBJ = 0x162000, 0x161f00  # its 8 bpp bitmap and scaled object (32-byte aligned) in free race RAM
-WB, WOBJ = 0x164000, 0x163c00  # the wipe's 1 bpp bitmap (192xWH) and scaled object (free race RAM)
+CDB, CDOBJ = 0x162000, 0x161f00  # the bolts' bitmaps and the scaled object (32-byte aligned) in free race RAM
+WOBJ = 0x163c00  # the wipe's scaled object (free race RAM)
 WH = 180  # rows: past the GB screen's 144 (its 32-row pattern goes on) to the display's last line, PAL's too (287)
 
 
@@ -57,7 +57,7 @@ def wipe(p1, p2):
     fade = [[min(248, c + 8 * ((61 - f) // 2)) for c in (dk + lt)] for f in range(11, 62)]
     st = [struct.pack('>HHH', XPOS, rgb16(c[:3]), rgb16(c[3:])) for c in fade]
     st += [struct.pack('>HHH', XPOS + round(e * HS / 32), rgb16(dk), rgb16(lt)) for e in range(1, 159)]
-    wb = cart(bits)  # (shown from the cart)
+    wb = ramcode(bits)  # from the cart, the OP starved the 68000: Mississippi's start ran over 1/60 s
     w0 = (wb >> 3) << 43 | (STOP >> 3) << 24 | WH - 1 << 14 | YPOS << 3 | 1
     w1 = 1 << 15 | 3 << 18 | 3 << 28 | (240 >> 1) << 38  # 1 bpp, 3 phrases, INDEX: CLUT 240 / 241
     o0 = (HB >> 3) << 43 | (WOBJ >> 3) << 24 | 47 << 14 | YPOS << 3 | 1
@@ -92,7 +92,7 @@ GBROM = gbrace.ROM
 
 def bolt(white, p2):
     """GB lightning bolts (item 13, 01:4555; tools/gbitems.py) for hud.s: BIMG (the small then the big
-    bolt, 8 bpp, rows padded to phrases: copied into CDB, free after the countdown, at the first),
+    bolt, 8 bpp, rows padded to phrases: copied into CDB by cdstart),
     BLEN, BOT (7 x 24 bytes: CDOBJ per road.s BOLTV + 3, -3..3: - small, + big at place |v|: 1 centre,
     2 left, 3 right = the centre's x + the place table 01:4693's x offsets), BCOL (their 2 blues:
     CLUT 240 / 241, the wipe's, free while racing; white = the HUD's)."""
@@ -121,25 +121,23 @@ def bolt(white, p2):
 
 def places(cm, p2):
     """GB "1ST" / "2ND" / "3RD" from the line to the wipe (tools/gbcount.py places) for hud.s place:
-    PIMG (the 3 images, 8 bpp, rows padded to phrases: copied into CDB, free after the countdown), PLEN,
+    the 3 images, 8 bpp, rows padded to phrases, in race RAM (copied at the line, the picture jumped),
     POT (3 x 24 bytes: CDOBJ per place, LINK = STOP), POTW (the same linked to the wipe's WOBJ: drawn
     below it). Colours: black and orange, both shared HUD colours."""
     d = os.path.join(ROOT, 'build', 'gbcount')
     at = json.load(open(os.path.join(d, 'places.json')))
-    img, pot, potw = b'', b'', b''
+    pot, potw = b'', b''
     for k, (x, y) in enumerate(at, 1):
         im = Image.open(os.path.join(d, 'place%d.png' % k)).convert('RGBA')
         w = -(-im.width // 8) * 8
-        a = CDB + len(img)
-        img += b''.join(bytes(cm[im.getpixel((i, j))[:3]] if i < im.width and im.getpixel((i, j))[3] else 0
-                              for i in range(w)) for j in range(im.height))
+        a = ramcode(b''.join(bytes(cm[im.getpixel((i, j))[:3]] if i < im.width and im.getpixel((i, j))[3] else 0
+                                   for i in range(w)) for j in range(im.height)))
         q1 = (XPOS + round(x * HS / 32)) | 3 << 12 | 1 << 15 | (w // 8) << 18 | (w // 8) << 28 | 1 << 47
         for link in (STOP, WOBJ):
             q0 = (a >> 3) << 43 | (link >> 3) << 24 | im.height - 1 << 14 | (YPOS + 2 * round(y * VS / 32)) << 3 | 1
             q = struct.pack('>QQQ', q0, q1, p2)
             pot, potw = (pot + q, potw) if link == STOP else (pot, potw + q)
-    assert len(img) <= CDW * CDH and len(img) % 4 == 0, len(img)
-    return dict(PIMG=cart(img), PLEN=len(img), POT=cart(pot), POTW=cart(potw))
+    return dict(POT=cart(pot), POTW=cart(potw))
 
 
 def race_start(m, cdstart):
