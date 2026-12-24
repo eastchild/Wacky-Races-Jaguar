@@ -149,7 +149,7 @@ Done and verified in JagMCP (not on a real console):
   the user ("oublie BigPEmu").
   Then (2026-12-23, user: a new emulator, jagemu: "essaye de faire tourner la rom dessus") the game
   runs in jagemu, zero or random RAM at power-on: see "JAGEMU" below. ROM f20c54a83ee7.
-  Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, and the PAL wipes: ROM 750ace9a618e (current), committed.
+  Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, and the PAL wipes: ROM 750ace9a618e, committed. Then Hawaii's road stripe (same part): ROM b4728125f854 (current), committed.
   Test in Virtual Jaguar AND jagemu from now on, JagMCP for any change to the race ISR (jagemu shows what VJ hides: time, bus, RAM).
 
 ## JAGEMU (2026-12-23): the game on an emulator with real timing
@@ -197,17 +197,28 @@ f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP 
   right, in JagMCP (OBF patched in a live session) and jagemu NTSC / PAL (patched ROM).
 - Checked on 968826277f30: JagMCP ARCADE and TIME TRIAL, Arkansas, ~700 / ~650 frames from the start wipe;
   jagemu timing, random RAM, win / TIME OVER / quit, TIME TRIAL, PAL; VJ tests. Not checked in JagMCP: a
-  whole race, the other courses (slots 1 / 2 froze there on 2026-11-27), 2 players.
+  whole race, the 6 other courses, 2 players.
 - PAL wipes (2026-12-24, committed, ROM 750ace9a618e): the start / end wipes stopped at line ~240 of PAL's
   287 (road and car seen under them). 40_hud.py WH 147 -> 180 rows, the pattern (32-row period) goes on.
   Seen in jagemu PAL (start, win, TIME OVER) and JagMCP (start); NTSC and VJ checks pass. The menus still
   leave PAL's bottom lines black (not asked).
+- Hawaii / Alaska (2026-12-24, ROM 750ace9a618e): the 2026-11-27 freeze at the start is GONE. JagMCP, ARCADE
+  and TIME TRIAL, 4 runs, ~1200 frames from the start wipe (~800 driving, items, explosions): no freeze, no
+  black frame in the shots (one per 50 frames). Not known which change since November cured it. Course forced
+  by writing SLOT ($14601c, .w) on the course card, before B (JagMCP frame 1932, jagemu 1460).
+- HAWAII STRIPE FIXED (2026-12-24, committed, ROM b4728125f854): a 1-line black / pale blue / white stripe
+  across the road at fixed places (seen in JagMCP and jagemu). tools/gbroadpal.py also sampled a picture with no road at
+  the end of each course (palette NOROAD); on Hawaii it was the only sample of one step (key "35,34,42"), so
+  the road took it there. The tool skips it now; measured again: only that key changed (and New York's
+  "0,0,42", unused: it goes by lines). Checked: jagemu, 9 courses in ARCADE, 900 fields each, a dark-line
+  search finds only real scenery (Missouri's planks, Nevada's crossing, a ramp's shadow); JagMCP Hawaii
+  ARCADE / TIME TRIAL, the shots that had it; VJ tests pass.
 - Method: count GPU ISRs is not enough, LOOK at the picture some 50 frames later. A race is ~2030 frames
   from power-on (7-10 min); `cpu` breakpoints and `memory_write` in a live session save reboots; the
   course card waits for a button.
 
 Next steps (user's list 2026-11-29, in this order):
-0. (Resolved 2026-11-29) the slots 1/2 freeze is JagMCP-specific (test in Virtual Jaguar).
+0. (Resolved) the slots 1/2 freeze: gone in JagMCP too (2026-12-24, "JagMCP" in the JAGEMU part).
 1. DONE 2026-11-29: left and right steering showed the same sprite. Burnout picks the pose-list
    half by sign(x - camera x) XOR sign(steering) and mirrors the frame (r1 -> sprite flag, set by
    the steering sign, by the side when upright): right turns showed the GB right pose mirrored.
@@ -2442,7 +2453,7 @@ Race module `$99e4b0` (runs at `$8000`):
 - Per-track init routines `$6e476[t]` hold hardcoded CRY sky colours and darkening (night).
   Burnout tracks 1 and 2 also fade to night every frame (`$1014e`/`$10152` -> `$1051a`): slots
   1 and 2 now use day tracks 6 and 7 (ASSETS).
-- **OPEN: races freeze with the GB objects on courses 1 (Hawaii) and 2 (Alaska) at the start**
+- **GONE 2026-12-24 (was OPEN): races freeze with the GB objects on courses 1 (Hawaii) and 2 (Alaska) at the start**
   (JagMCP; any horizon height, day or night assets). Analysis (2026-11-27, option 2):
   - Every line the OP list starts with BRANCH then a GPU OBJECT: the OP stops and interrupts
     the GPU (ISR `$f030xx`, ~800 cycles every ~1700: per-line road/ground CLUT entries 0/208).

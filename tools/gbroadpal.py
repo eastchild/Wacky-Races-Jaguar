@@ -27,6 +27,7 @@ OUT = os.path.join(gbrace.BUILD, 'gbroadpal')
 DELAY, LINE, XS, FRAMES = 118, 138, range(50, 110), 16000
 GDELAY, GLINE, GXS = 116, 134, (0, 1, 2, 157, 158, 159)  # the last lines the road leaves x 0 free
 LINES, LY0, LFRAMES = (4, 5), 96, 3000
+NOROAD = (0, 0, 0), (160, 200, 232), (248, 248, 248)  # in every location at the course's end: not a road (a stripe on Hawaii's)
 
 
 def columns(k):
@@ -87,6 +88,8 @@ def run(k):
         if q < 120:
             continue
         c = tuple(map(tuple, cs))
+        if c == NOROAD:
+            continue
         if c not in pals:
             pals.append(c)
         s = q // 120
