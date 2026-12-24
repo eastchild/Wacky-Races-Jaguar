@@ -83,6 +83,9 @@ def apply(mods):
     # per-racer update: 7 x bsr $b708 unrolled -> the last lea / bsr = jsr a stub doing two
     stub = cart(bytes.fromhex('41e800a4' '4eb90000b708' '41e800a4' '4ef90000b708'))
     word(0x9d3e, '41e800a4610019c4', '4eb9%08x4e71' % stub)
+    # $b780 divs.w d0,d1: d0 = 0 when a racer is exactly at its path's next point, and no exception vector is
+    # set: the race hung. neg.l d0 / move.l $28(a0),d1 -> jsr the same with d0.w never 0
+    word(0xb772, '448022280028', '4eb9%08x' % cart(bytes.fromhex('4480' '4a40' '6602' '7001' '22280028' '4e75')))
     # grid ($c230: 7 x (distance, x), 20_tracks.py scaled it): an 8th place behind, the last row's x
     g = [struct.unpack('>ii', m[0xc230 - 0x8000 + 8 * i:0xc238 - 0x8000 + 8 * i]) for i in range(7)]
     assert [x for p, x in g] == [0, -0x7800, 0x7800] * 2 + [0], g

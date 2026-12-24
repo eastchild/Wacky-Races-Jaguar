@@ -349,6 +349,9 @@ def objects(old, n, no):
     return bytes(out)
 
 
+PATHMAX = 0xb015c - 0xafd74  # the opponents' path file's RAM: the minimap's path follows
+
+
 def path(old, curv, no):
     """Opponents' path for the new curvature (see the docstring)."""
     n = len(curv)
@@ -356,13 +359,15 @@ def path(old, curv, no):
     start = pts[struct.unpack('>I', old[:4])[0] // 12][0]  # Burnout: ~1000 entries before the line
     lap = [p for p in pts if p[0] < no]
     out = []
-    for i in range(0, n, 200):
+    for i in range(0, n, 320):  # (200: too long for the longest courses, see PATHMAX)
         x = max((p for p in lap if p[0] * n // no <= i), default=lap[0])[1]
         c = max(abs(v) for v in curv[i:i + 400]) if i < n else 0
         out.append((i, x, int(5120 - 2080 * min(1, c / 14))))
     out += [(p[0] - no + n, p[1], p[2]) for p in pts if p[0] >= no]  # past the line (ends with far points)
     first = next(j for j, p in enumerate(out) if p[0] >= start - no + n)
-    return struct.pack('>I', 12 * first) + b''.join(struct.pack('>iii', *p) for p in out)
+    data = struct.pack('>I', 12 * first) + b''.join(struct.pack('>iii', *p) for p in out)
+    assert len(data) <= PATHMAX, len(data)  # its end overwritten: a racer read a wild point, divided by 0 (race hung)
+    return data
 
 
 def zones(m, b, n, no):
