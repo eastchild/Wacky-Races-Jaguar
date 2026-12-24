@@ -100,7 +100,8 @@ curve:	movem.l	d1-d3/a1-a2,-(sp)
 	rts
 
 ; the end: the sound (music.s, ~3.5 ms) last, interruptible: the next frame's ISR goes first (its own
-; sound waits, then runs right after: at most one owed)
+; sound waits, then runs right after: at most one owed, one time running: a second one is dropped, else
+; the main program never ran again when the ISR and the sound fill the frame)
 end:	addq.w	#1,OWED
 	tst.b	MISS
 	bne.s	.m
@@ -115,6 +116,9 @@ end:	addq.w	#1,OWED
 	clr.w	OWED
 	subq.w	#1,d0
 	beq.s	.o
+	tst.b	SBUSY			; $ff the first time, then 1
+	bpl.s	.o
+	move.b	#1,SBUSY
 	move.w	#1,OWED
 	bra.s	.lp
 .o:	move.w	#$2700,sr

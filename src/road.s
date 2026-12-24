@@ -1663,21 +1663,25 @@ vdesc:	moveq	#0,d1			; the player's car hidden: a bolt on it (GB 01:4555), the g
 ; (TRACK, 4 bytes per entry, lap wraps) = e % P + DEPTHS blob's base for that offset; and the
 ; ground (GROUNDRAM, a word per half entry) of the 2 JN half entries from the camera's = the band
 ; colour faded for that offset (night / fog: 20_tracks.py FADE). From road (each frame, GPU running:
-; a line may read the previous frame's word). Blob: word P, word entries, word JN, JN words, word NH (GROUNDRAM's
-; length), 2 JN rows of 64 words (by half entry & 63, roadcol's band period).
-shade:	movem.l	d0-d5/a0-a3,-(sp)
+; a line may read the previous frame's word). Blob: words P, entries, JN, NH (GROUNDRAM's length), then the
+; words ready to copy: P rows (by e % P) of JN, 64 rows (by half entry & 63, roadcol's band period) of 2 JN.
+; (Copies only: the GPU leaves the bus so little that each access counts. Working the words out here took up
+; to 7.5 ms a frame: New York and Michigan never started at 60 Hz.) Test: tools/shadetest.py
+shade:	movem.l	d0-d7/a0-a3,-(sp)
 	bsr	sidx
 	lsl.w	#2,d0
 	lea	DEPTHS,a0
 	move.l	(a0,d0.w),d0
 	beq	.none
-	movea.l	d0,a0
 	movea.l	d0,a2
-	move.w	(a0)+,d2		; P
 	moveq	#0,d3
-	move.w	(a0)+,d3		; entries
-	move.w	(a0)+,d5		; JN
-	subq.w	#1,d5
+	moveq	#0,d7
+	move.w	(a2)+,d2		; P
+	move.w	(a2)+,d3		; entries
+	move.w	(a2)+,d5		; JN
+	move.w	(a2)+,d7		; NH
+	move.w	d5,d6
+	add.w	d6,d6			; 2 JN: a row's bytes, and the half entries
 	move.l	DIST,d4
 	asr.l	#5,d4			; the camera's entry
 	bpl.s	.lo
@@ -1689,51 +1693,114 @@ shade:	movem.l	d0-d5/a0-a3,-(sp)
 .in:	move.l	d4,d1
 	divu	d2,d1
 	swap	d1			; e % P
+	mulu	d6,d1
+	lea	(a2,d1.l),a0
 	lea	TRACK,a1
 	move.l	d4,d0
 	lsl.l	#2,d0
 	adda.l	d0,a1
-.row:	move.w	(a0)+,d0
-	add.w	d1,d0
-	move.w	d0,(a1)
-	addq.l	#4,a1
-	cmp.w	d3,d4
-	bcs.s	.one
-	move.w	d0,(a3)			; past the lap's end: entry n + i = Burnout's look-ahead copy of entry i
-	addq.l	#4,a3			; (the GPU reads it before the line), both written
-.one:	addq.w	#1,d1
-	cmp.w	d2,d1
-	bne.s	.mod
-	moveq	#0,d1
-.mod:	addq.w	#1,d4
-	cmp.w	d3,d4
-	bne.s	.nx
-	moveq	#0,d1			; the lap wraps: row 0 for entry n (= entry 0)
-	lea	TRACK,a3
-.nx:	dbra	d5,.row
-	move.w	4(a2),d5		; JN
-	add.w	d5,d5
-	subq.w	#1,d5			; 2 JN half entries
-	moveq	#0,d3
-	move.w	(a0)+,d3		; NH
+	sub.l	d4,d3			; entries to the lap's end
+	moveq	#0,d0
+	move.w	d5,d0
+	cmp.l	d3,d0
+	bls.s	.fit
+	move.w	d3,d0
+.fit:	sub.w	d0,d5
+	moveq	#0,d4
+	move.w	d0,d4
+	bsr	cp4
+	tst.w	d5
+	beq.s	.gnd
+	move.l	d4,d0			; the lap wraps: row 0 for entry n (= entry 0): the row with 0 at offset d4
+	divu	d2,d0
+	swap	d0
+	tst.w	d0
+	beq.s	.r0
+	neg.w	d0
+	add.w	d2,d0
+.r0:	mulu	d6,d0
+	add.l	d4,d4
+	add.l	d4,d0
+	lea	(a2,d0.l),a3
+	movea.l	a3,a0
+	move.w	d5,d0
+	bsr	cp4			; entry n + i = Burnout's look-ahead copy of entry i (the GPU reads it before
+	movea.l	a3,a0			; the line), both written
+	lea	TRACK,a1
+	move.w	d5,d0
+	bsr	cp4
+.gnd:	mulu	d6,d2
+	adda.l	d2,a2			; the ground's rows
 	move.l	DIST,d4
-	asr.l	#4,d4			; the camera's half entry (< 0 on the grid: GROUNDRAM's end, the GPU's
-	lea	GROUNDRAM,a1		; word (distance >> 4) & $ffff)
-	move.l	d4,d0
+	asr.l	#4,d4			; the camera's half entry
+	moveq	#63,d0
+	and.w	d4,d0
+	mulu	d6,d0
 	add.l	d0,d0
+	lea	(a2,d0.l),a0
+	sub.l	d4,d7			; half entries to the lap's end
+	ble.s	.none
+	moveq	#0,d0
+	move.w	d6,d0
+	cmp.l	d7,d0
+	bls.s	.g1
+	move.w	d7,d0
+.g1:	lea	GROUNDRAM,a1
+	move.l	d4,d1
+	add.l	d1,d1
 	bpl.s	.pos
-	add.l	#$20000,d0
-.pos:	adda.l	d0,a1
-.gnd:	cmp.l	d3,d4
-	bge.s	.none
+	move.w	d0,d5			; < 0 on the grid: GROUNDRAM's end, the GPU's word (distance >> 4) & $ffff,
+	add.l	d4,d0			; then half entry 0: the start
+	bgt.s	.two
+	moveq	#0,d0
+.two:	sub.w	d0,d5
+	move.w	d0,d4
+	adda.l	d1,a1
+	adda.l	#$20000,a1
+	move.w	d5,d0
+	bsr.s	cp2
 	move.w	d4,d0
-	and.w	#63,d0
-	add.w	d0,d0
-	move.w	(a0,d0.w),(a1)+
-	lea	128(a0),a0
-	addq.l	#1,d4
-	bne.s	.nz
-	lea	GROUNDRAM,a1		; half entry 0: from the grid's words to the start
-.nz:	dbra	d5,.gnd
-.none:	movem.l	(sp)+,d0-d5/a0-a3
+	moveq	#0,d1
+	lea	GROUNDRAM,a1
+.pos:	adda.l	d1,a1
+	bsr.s	cp2
+.none:	movem.l	(sp)+,d0-d7/a0-a3
+	rts
+
+cp2:	moveq	#15,d1			; d0 words (a0)+ -> (a1)+
+	and.w	d0,d1
+	lsr.w	#4,d0
+	bra.s	.e
+.lp:	move.l	(a0)+,(a1)+
+	move.l	(a0)+,(a1)+
+	move.l	(a0)+,(a1)+
+	move.l	(a0)+,(a1)+
+	move.l	(a0)+,(a1)+
+	move.l	(a0)+,(a1)+
+	move.l	(a0)+,(a1)+
+	move.l	(a0)+,(a1)+
+.e:	dbra	d0,.lp
+	bra.s	.f
+.wd:	move.w	(a0)+,(a1)+
+.f:	dbra	d1,.wd
+	rts
+
+cp4:	moveq	#7,d1			; d0 words (a0)+ -> (a1), 4 bytes apart
+	and.w	d0,d1
+	lsr.w	#3,d0
+	bra.s	.e
+.lp:	move.w	(a0)+,(a1)
+	move.w	(a0)+,4(a1)
+	move.w	(a0)+,8(a1)
+	move.w	(a0)+,12(a1)
+	move.w	(a0)+,16(a1)
+	move.w	(a0)+,20(a1)
+	move.w	(a0)+,24(a1)
+	move.w	(a0)+,28(a1)
+	lea	32(a1),a1
+.e:	dbra	d0,.lp
+	bra.s	.f
+.wd:	move.w	(a0)+,(a1)
+	addq.l	#4,a1
+.f:	dbra	d1,.wd
 	rts

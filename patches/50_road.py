@@ -48,8 +48,14 @@ def apply(mods):
     prof = lambda a: gb[a:gb.index(0x80, a) + 1]
     jumps = cart(prof(0x6534) + prof(0x6546) + prof(0x6598))
     # New York / Michigan road shading by distance (20_tracks.py DEPTHJ, road.s shade): per course 0 or a blob
-    depths = [cart(struct.pack('>3H', d[0], d[1], len(d[2])) + struct.pack('>%dH' % len(d[2]), *d[2])
-                   + struct.pack('>H%dH' % len(d[4]), d[3], *d[4])) if d else 0 for d in r['depth']]
+    depths = []  # road.s shade: every row ready to copy
+    for d in r['depth']:
+        if d:
+            p, n, base, nh, gnd = d
+            jn = len(base)
+            d = cart(struct.pack('>4H%dH' % (p * jn + len(gnd)), p, n, jn, nh, *(b + (q + i) % p for q in range(p) for i, b in enumerate(base)),
+                                 *(gnd[64 * i + (q + i & 63)] for q in range(64) for i in range(2 * jn))))
+        depths.append(d)
     j1, j2 = len(prof(0x6534)), len(prof(0x6534)) + len(prof(0x6546))
     # the racers' sprite descriptors (GPU 1P movei at $f03408, 10_cars' relocated list: racer k = entry k)
     o = 0x12100 + 0xf03408 - 0xf03000 + 2
