@@ -149,7 +149,8 @@ Done and verified in JagMCP (not on a real console):
   the user ("oublie BigPEmu").
   Then (2026-12-23, user: a new emulator, jagemu: "essaye de faire tourner la rom dessus") the game
   runs in jagemu, zero or random RAM at power-on: see "JAGEMU" below. ROM f20c54a83ee7.
-  Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, and the PAL wipes: ROM 750ace9a618e, committed. Then Hawaii's road stripe (same part): ROM b4728125f854 (current), committed.
+  Then the race's picture in JagMCP ("JagMCP" at the end of that part): ROM 968826277f30, and the PAL wipes: ROM 750ace9a618e, committed. Then Hawaii's road stripe (same part): ROM b4728125f854, committed.
+  Then whole races on the 9 courses in jagemu (2026-12-24): races hung, New York / Michigan never started at 60 Hz. Fixed: ROM f666a107db2e (current), committed. See "WHOLE RACES" in the JAGEMU part.
   Test in Virtual Jaguar AND jagemu from now on, JagMCP for any change to the race ISR (jagemu shows what VJ hides: time, bus, RAM).
 
 ## JAGEMU (2026-12-23): the game on an emulator with real timing
@@ -182,8 +183,7 @@ What was wrong (none visible in Virtual Jaguar):
 Checked on this ROM: jagemu, start of a race 755/760 ISRs on time (the others < 1 ms, not visible),
 1498/1500 in the race, no black frame; random RAM: 4 modes start, win -> podium -> next course,
 TIME OVER -> RETRY -> race, quit -> title; sound level the same with zero / random RAM (not listened
-to). VJ: arcade_check, champ, race2, pause_quit pass. Not checked: real hardware, 2 players,
-whole races on all 9 courses in jagemu. Left: `--audit` warns of 68000 writes to Jerry's RAM while
+to). VJ: arcade_check, champ, race2, pause_quit pass. Not checked: real hardware, 2 players. Left: `--audit` warns of 68000 writes to Jerry's RAM while
 the DSP runs (single writes may be lost under load: not seen).
 
 ### JagMCP (2026-12-23, committed right after c676333): ROM 968826277f30
@@ -197,7 +197,7 @@ f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP 
   right, in JagMCP (OBF patched in a live session) and jagemu NTSC / PAL (patched ROM).
 - Checked on 968826277f30: JagMCP ARCADE and TIME TRIAL, Arkansas, ~700 / ~650 frames from the start wipe;
   jagemu timing, random RAM, win / TIME OVER / quit, TIME TRIAL, PAL; VJ tests. Not checked in JagMCP: a
-  whole race, the 6 other courses, 2 players.
+  whole race, 2 players.
 - PAL wipes (2026-12-24, committed, ROM 750ace9a618e): the start / end wipes stopped at line ~240 of PAL's
   287 (road and car seen under them). 40_hud.py WH 147 -> 180 rows, the pattern (32-row period) goes on.
   Seen in jagemu PAL (start, win, TIME OVER) and JagMCP (start); NTSC and VJ checks pass. The menus still
@@ -213,6 +213,32 @@ f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP 
   "0,0,42", unused: it goes by lines). Checked: jagemu, 9 courses in ARCADE, 900 fields each, a dark-line
   search finds only real scenery (Missouri's planks, Nevada's crossing, a ramp's shadow); JagMCP Hawaii
   ARCADE / TIME TRIAL, the shots that had it; VJ tests pass.
+- THE 9 COURSES RUN IN JAGMCP (2026-12-24, ROM b4728125f854): the 6 others (slots 3-8) in ARCADE, same run as
+  Hawaii / Alaska (~1200 frames from the start wipe, B held, no steering): no freeze, no black picture in the
+  shots (one per 50 frames). Arkansas: ~700 to 1300 frames on 968826277f30.
+- WHOLE RACES, 9 COURSES, JAGEMU NTSC (2026-12-24, committed, ROM f666a107db2e): one ARCADE race per course,
+  autopilot, up to 13000 frames, the lateness of every race ISR. On b4728125f854 this found (none seen before):
+  1. RACES HUNG (68000 at $b780, divs by 0, no exception vector set) on Hawaii, Alaska, Nevada, Mississippi
+     (dumps) and Oregon (same stop, no dump). The opponents' path file (RAM $afd74) was over its 1000 bytes, the
+     minimap's path ($b015c) overwrote its end: a racer aimed at a wild point. 20_tracks.py path(): a point per
+     320 entries (was 200), PATHMAX assert; 90_racers.py $b772: the divisor is never 0.
+  2. NEW YORK / MICHIGAN NEVER STARTED AT 60 HZ (PAL: New York did): road.s shade took 7.5 ms a frame, the ISR + the sound
+     filled the frame, the main program never ran. (So the "9 courses, 900 fields" dark-line search above did
+     not drive on these two.) late.s end: a second owed sound running is dropped. shade: the words are ready
+     in the cart (50_road.py: P rows of JN, 64 rows of 2 JN), only copied: ~2.2 ms. tools/shadetest.py
+     (Unicorn, ~40 s) checks it against its spec: 16169 positions (the old code passes too).
+  3. The picture jumped ~5 frames at the finish line: hud.s place copied the 3 images (5 KB) in one frame. Now
+     in race RAM (ramcode, 90_racers.py's entry copy). Same for the first lightning: copied by cdstart. CDV is gone.
+  4. The wipe's bitmap from RAM (ramcode), not the cart (the OP starved the 68000: Mississippi's start).
+  Now: no hang, no missing ISR; 6 races reach the line; Hawaii, Michigan and Oregon were still running at 13000 frames
+  with this autopilot (it hits things; Michigan finished on the build before). ISRs > 1.2 ms late (visible at the top), per race of 10-13000: Arkansas 1, Hawaii 2,
+  Alaska 58 (40 after the line; worst 6.3 ms), Missouri 1, New York 28 (2.9; 1330 with the first fix), Michigan 7 (2429),
+  Oregon 0, Nevada 1, Mississippi 22 (21 in the start wipe, 4.4). Left: ~2 frames shifted at the line (3 ms:
+  the banner at its largest + top3; top3 with fewer reads won only 0.3 ms, not kept).
+  Also checked on this ROM: jagemu win NTSC / PAL, TIME OVER + RETRY, TIME TRIAL (random RAM), the lightning forced
+  (5 places, no late frame); VJ arcade_check / champ / race2 / pause_quit; JagMCP New York, Mississippi (~1200
+  frames), Arkansas' line -> podium -> Missouri's start. Not redone on it: quit in jagemu, PAL TIME OVER (both OK
+  on the build before), the other courses in JagMCP. Not checked: 2 players, the console, whole races in PAL.
 - Method: count GPU ISRs is not enough, LOOK at the picture some 50 frames later. A race is ~2030 frames
   from power-on (7-10 min); `cpu` breakpoints and `memory_write` in a live session save reboots; the
   course card waits for a button.
@@ -801,7 +827,7 @@ Next steps (user's list 2026-11-29, in this order):
        roadtex(pals={line: palette}) indexes each GB line against its own palette (nearest colour:
        best-overlap matching shifted indexes, light bars on New York); DEPTHJ = 112 offsets ->
        palette of the GB line drawing j; road.json 'depth' (P, entries, row base per j) + 'track'.
-     - road.s shade (from mdraw, VBlank start, GPU idle): rewrites the row words of the 112 entries
+     - road.s shade (now only copies ready rows: "WHOLE RACES" in the JAGEMU part): rewrites the row words of the 112 entries
        from the camera (= the player's entry, DIST >> 5; lap wraps) = e % P + base[j].
        Shortcut: the GB's small per-course variation of these courses' palettes (line 138's 29 New
        York palettes) is dropped.
@@ -1527,7 +1553,7 @@ Next steps (user's list 2026-11-29, in this order):
      TOUT (moved from road.s) and WIPEN 228 (40_hud asserts it): road.s leaves the race at TOUT =
      WIPEN (was 120). 40_hud.py wipe: WBIT (1 bpp 192x144, 3 phrases: past the GB screen's right =
      past the display), WIPET (XPOS, dark, light), WOT / OBJ3 (the HUD object linked to WOBJ
-     $163c00, bitmap WB $164000: free race RAM), WOF (full cover: the wipe alone). CLUT: the HUD
+     $163c00, bitmap in race RAM (ramcode)), WOF (full cover: the wipe alone). CLUT: the HUD
      moved to 242-255 (8 shared + 4 portrait max + 2 icon), 240 / 241 = the wipe's (1 bpp INDEX
      120; hud.s update writes from 242). hud.s: lost (TOUT, or RESULT $ff once road.s cleared TOUT
      as the race is left) -> wipe before update: slide = OBJ3 in SRC + WOBJ + CLUT 240/241; full
@@ -1913,7 +1939,7 @@ Next steps (user's list 2026-11-29, in this order):
      the same frame, a bolt frame showed the car and the frame after it neither); `.fr` hits
      racers 1-6 not crashing (zap). hud.s `bolt`: both images (40_hud.py BIMG, 8 bpp, white = the
      HUD's shared, blues = CLUT 240 / 241, the wipe's, free while racing) copied once into CDB
-     (free after the countdown; CDV = $100), BOT[v + 3] = its scaled object (HUD scale, GB place)
+     (at the race start, cdstart), BOT[v + 3] = its scaled object (HUD scale, GB place)
      staged in BSTG (CDOBJ + 32) and copied into CDOBJ by olp at every ISR start while BPEND (the
      OP consumes scaled objects as it shows them: written by hud at any time, the bolt showed on
      some VBlanks only); the HUD object links to it (OBJ2). Opponent hit: road.s `zap` (projectile
@@ -2075,7 +2101,7 @@ Next steps (user's list 2026-11-29, in this order):
      left), so hud.s lost / wt / bgx give the wipe and the white BG up to the podium; gbmenu isr
      clears BG when it loads a new screen's palette (the borders black again). tools/gbcount.py
      places() -> build/gbcount/placeK.png + places.json (diff vs place 5's frame, black and orange
-     only: the panorama's colour 0 around it dropped); 40_hud.py places(): PIMG in CDB (CDV $200),
+     only: the panorama's colour 0 around it dropped); 40_hud.py places(): the images in race RAM (ramcode),
      POT / POTW (CDOBJ linked to STOP / to WOBJ: drawn under the wipe), hud.s place (BSTG / BPEND as
      the bolt), wipe: SRC = OBJ2 (HUD -> CDOBJ -> WOBJ) while the place shows; hud.s time frozen
      once RESULT is set. Verified in VJ (warp, ARCADE Arkansas, 1st): 1ST, the car stops ~75 entries
