@@ -17,7 +17,9 @@ from PIL import Image
 RACE = 0x99e4b0
 HB = 0x160000  # = hud.s HB (SRC = HB - 32)
 GPU1 = (0x12100, 0xf03000)  # = 10_cars.py: 1P GPU program (module address, GPU address)
-STOP = 0x6ef50  # Burnout's list end (its HUD object's link)
+# The HUD object's links (STOP, CDOBJ, WOBJ): same address bits 3-10, so that a new link is one 16-bit write: the GPU
+# may copy SRC at that very moment, a half new link ($161f50) sent the OP into endless garbage (0.2 s freeze)
+STOP = 0x164700  # the list's end, written by 90_racers.py's entry stub (free race RAM)
 HS, VS, XPOS, YPOS = 0x46, 0x35, 1, 2 + 2 * 12  # = 30_menu.py: GB pixels at the race screen's scale
 # arcade TIME start per GB course (slot = course), per $204a (BABY, PRO, KAMIKAZE)
 TSTART = [(99, 89, 87), (99, 95, 95), (89, 79, 77), (94, 84, 82), (99, 89, 87), (92, 82, 80),
@@ -30,7 +32,8 @@ SHARED = ('bonus', 'kmh', 'mph', 'speed', 'tens', 'units', 'posn', 'poss', 'last
 
 CDX, CDY, CDW, CDH = 56, 32, 104, 68  # = tools/gbcount.py BOX: the countdown's GB area
 CDB, CDOBJ = 0x162000, 0x161f00  # the bolts' bitmaps and the scaled object (32-byte aligned) in free race RAM
-WOBJ = 0x163c00  # the wipe's scaled object (free race RAM)
+WOBJ = 0x163f00  # the wipe's scaled object (free race RAM)
+assert STOP & 0x7f8 == CDOBJ & 0x7f8 == WOBJ & 0x7f8
 WH = 180  # rows: past the GB screen's 144 (its 32-row pattern goes on) to the display's last line, PAL's too (287)
 
 

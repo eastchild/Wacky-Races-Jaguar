@@ -57,7 +57,8 @@ def apply(mods):
     stub = cart(bytes.fromhex('48e780c0')  # movem.l d0/a0-a1,-(sp)
                 + b''.join(struct.pack('>HIHH', 0x41f9, at, 0x303c, n // 4 - 1)  # lea at,a0 / move.w #n/4-1,d0
                            + bytes.fromhex('4298' '51c8fffc')  # .c: clr.l (a0)+ / dbra d0,.c
-                           for at, n in ((RBASE, NEW_N * SIZE), (0x161e20, 0x11c), (0x163c80, 0x24)))
+                           for at, n in ((RBASE, NEW_N * SIZE), (0x161e20, 0x11c), (0x163f80, 0x24)))
+                + struct.pack('>HII', 0x23fc, 4, 0x164704)  # move.l #4,$164704: the OP list's STOP (40_hud.py)
                 + struct.pack('>HIHIHH', 0x41f9, cart(bytes(RAMCODE[1])), 0x43f9, RAMCODE[0], 0x303c, len(RAMCODE[1]) // 4 - 1)
                 + bytes.fromhex('22d8' '51c8fffc')  # .m: move.l (a0)+,(a1)+ / dbra d0,.m
                 + bytes.fromhex('4cdf0301' '33f820ae0006e4be' '4e75'))  # movem.l (sp)+,d0/a0-a1 / the original / rts
