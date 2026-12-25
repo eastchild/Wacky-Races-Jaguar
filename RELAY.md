@@ -265,6 +265,14 @@ f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP 
   Michigan: 0 late; win / TIME OVER (also PAL), quit, Michigan's finish line, TIME TRIAL; shadetest; VJ arcade_check / champ /
   race2 / pause_quit. JagMCP (pictures seen): New York ARCADE and TIME TRIAL
   Arkansas (~1000 race frames), Arkansas' line -> podium -> Missouri's start; no bolt nor CHECK POINT there. Not checked: 2 players, the console, whole races in PAL, the modes' own course chain.
+- COURSE CHAINS AND WHOLE RACES IN PAL (2026-12-25, same ROM f6062b7c5ad8, jagemu --super --dirty-start 7, tests only):
+  ENDURANCE and CHAMPIONSHIP from the 1st to the 9th course, NTSC and PAL: course order, set, counters $214a / $214c, racers
+  left 8 -> 2 at the CHECK POINTs, a forced elimination -> RETRY -> the same course, points added over the 9 races, back to the
+  title: all right, no hang; 3 ISRs > 1.2 ms late (worst 1.9 ms, NTSC CHAMPIONSHIP). The car was moved from CHECK POINT to
+  CHECK POINT (NOT whole courses in a row); the player won all races but one (3rd).
+  Whole races in PAL, autopilot: 9 courses x ARCADE / ENDURANCE / CHAMPIONSHIP, all reached the line: no hang, no missing ISR,
+  no late ISR. (ENDURANCE eliminations undone before the line; 5 of the 9 were last at the line: RESULT $ff, as it should.)
+  Not checked: 2 players, the console, sound by ear.
 - Method: count GPU ISRs is not enough, LOOK at the picture some 50 frames later. A race is ~2030 frames
   from power-on (7-10 min); `cpu` breakpoints and `memory_write` in a live session save reboots; the
   course card waits for a button.
