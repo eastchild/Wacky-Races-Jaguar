@@ -152,9 +152,11 @@ written by Claude Code, directed and play-tested by a human.
   every CHECK POINT and at the finish the last racer is eliminated (POS shows place / racers
   left, no TIME); be the last one left to go on to the next course, otherwise the Game Boy's
   "RETRY ?" sign (falling on Dastardly's car) offers A = try again, B = quit.
+  Winning the ninth course plays the ending, credits and THE END (as winning CRAZY).
 - Championship follows the Game Boy rules: 9 courses in a row (the Time Trial roads with their
   own bonuses), points by place (100, 80, 60, 40, 30, 20, 10), after each race the podium with
-  your points and the eight racers' scores, after the ninth your final place.
+  your points and the eight racers' scores, after the ninth your final place;
+  first of the standings: the ending, as Endurance.
 - Time Trial follows the Game Boy rules: alone, the clock counts up (MM:SS), each W bonus gives a
   small turbo; at the finish the podium tells your time and the Turbo bonuses picked up, a better
   time becomes the course's record (shown on the course select), then back to the course select.
@@ -382,11 +384,12 @@ et de test) a été écrit par Claude Code, dirigé et testé manette en main pa
   chacun ; à chaque CHECK POINT et à l'arrivée le dernier est éliminé (POS affiche place /
   coureurs restants, pas de TIME) ; rester le dernier en course mène au circuit suivant, sinon
   le panneau « RETRY ? » du Game Boy (qui tombe sur la voiture de Dastardly) propose A =
-  recommencer, B = quitter.
+  recommencer, B = quitter. Gagner le neuvième circuit joue la fin, le générique et THE END
+  (comme gagner CRAZY).
 - Le Championship suit les règles du Game Boy : 9 circuits à la suite (les routes du Time Trial
   avec leurs propres bonus), des points selon la place (100, 80, 60, 40, 30, 20, 10), après
   chaque course le podium avec vos points et les scores des huit pilotes, après la neuvième
-  votre classement final.
+  votre classement final ; premier du classement : la fin, comme en Endurance.
 - Le Time Trial suit les règles du Game Boy : seul, le chrono monte (MM:SS), chaque bonus W donne
   un petit turbo ; à l'arrivée le podium donne votre temps et les bonus Turbo ramassés, un
   meilleur temps devient le record du circuit (affiché à la sélection), puis retour à la

@@ -484,7 +484,7 @@ racer:	move.w	#2,MSONG.w
 champ:	move.w	$214e.w,RACER
 	move.w	#2,MODE
 	tst.w	RESULT.w
-	beq.s	.quit
+	beq	.quit
 	lea	TOP3,a0			; points by place (the racers' order at the player's line)
 	lea	CHPTS(pc),a2
 	lea	SCORES,a3
@@ -521,6 +521,9 @@ champ:	move.w	$214e.w,RACER
 	moveq	#18,d0			; the championship's final place and total
 	bsr	ptext
 	bsr	podwt
+	clr.w	$214c.w
+	cmp.w	#1,PPOS			; first of the standings: the ending, else the title (GB 0:057e)
+	beq	ending
 .quit:	clr.w	$214c.w
 	bra	title
 .nx:	bsr	podwt
@@ -602,8 +605,8 @@ stand:	lea	STAND,a2
 	rts
 
 ; back from an ENDURANCE race (GB: 9 courses in a row, scenes $60 + 2j; the last racer left of each
-; wins it): won (road.s RESULT 1) -> the next course's card and race; after the 9th the title
-; (shortcut: the GB's ending scene, the racer cheering over scrolling text, is not done). Eliminated
+; wins it): won (road.s RESULT 1) -> the next course's card and race; after the 9th the ending
+; (GB 0:057e: the scenes of a won CRAZY CUP). Eliminated
 ; or quit -> retry (GB: "RETRY ? A=YES B=NO", the same course again)
 endur:	move.w	$214e.w,RACER
 	move.w	#1,MODE
@@ -617,7 +620,7 @@ endur:	move.w	$214e.w,RACER
 	bsr.s	.slot
 	bra	card
 .done:	clr.w	$214a.w
-	bra	title
+	bra	ending
 .slot:	move.w	$214a.w,d0		; SLOT = ENDSLOTS[courses won]
 	add.w	d0,d0
 	lea	ENDSLOTS,a0
@@ -1279,7 +1282,7 @@ pwshow:	move.w	CUPK,d0
 	beq.s	.wt
 .e:	rts
 
-; CRAZY CUP won (GB scenes $78-$7b, after the podium / PASSWORD; tools/gbending.py): white, the
+; CRAZY CUP, ENDURANCE or CHAMPIONSHIP won (GB scenes $78-$7b, after the podium / PASSWORD; tools/gbending.py): white, the
 ; player's ending (scenery, its car, its text: ELEN frames), credits (from white: the clip ECLIP, then
 ; NCRED pages of 256 frames, the last CREDLAST; A B C or Option: THE END at once), THE END (NTEND
 ; frames), then the title. The scenes' objects: efr, as raw objects (RSON)

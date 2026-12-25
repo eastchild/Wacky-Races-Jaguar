@@ -273,6 +273,13 @@ f20c54a83ee7 showed only the background (game and HUD counters running). JagMCP 
   Whole races in PAL, autopilot: 9 courses x ARCADE / ENDURANCE / CHAMPIONSHIP, all reached the line: no hang, no missing ISR,
   no late ISR. (ENDURANCE eliminations undone before the line; 5 of the 9 were last at the line: RESULT $ff, as it should.)
   Not checked: 2 players, the console, sound by ear.
+- ENDING AFTER ENDURANCE AND CHAMPIONSHIP (2026-12-25, user: "compare la scène avec la Game Boy puis ajoute-la"; committed,
+  ROM ad92b0977e15). GB 0:057e, scenes $72 (ENDURANCE) and $3f (CHAMPIONSHIP) alike: C1A0 =
+  $77 -> scene $78 = the CRAZY CUP's ending, credits, THE END (PyBoy: 1184 + 6590 frames identical to gbending's A.pkl);
+  CHAMPIONSHIP only when the player leads the final standings (CB4A = C1C3), else the title. gbmenu.s: endur .done and
+  champ (PPOS 1) -> ending. Standings ties: the HIGHER GB id is ahead (GB sort 02:74f5; the port had the lower): stand.
+  Checked in jagemu (9th course by poking the counters): ENDURANCE NTSC to the title, PAL (Penelope, French) to the credits;
+  CHAMPIONSHIP 1st -> ending, 2nd -> title, tied with id 0 -> ending, tied with id 3 -> title.
 - Method: count GPU ISRs is not enough, LOOK at the picture some 50 frames later. A race is ~2030 frames
   from power-on (7-10 min); `cpu` breakpoints and `memory_write` in a live session save reboots; the
   course card waits for a button.
@@ -975,8 +982,7 @@ Next steps (user's list 2026-11-29, in this order):
      - gbmenu.s: $214a = ENDURANCE courses won + the one raced (0 = none; ENDSLOTS, 30_menu.py).
        Back from a race: RESULT 1 -> next course's card + race, after the 9th the title; else
        retry: the GB's RETRY sign (since 2026-12-04, was the course's card), A = again, B = quit.
-     Shortcuts: no GB ending scene after the 9th
-     (title). 8 racers since "8TH RACER DONE" (n/8, as the GB).
+     After the 9th: the GB's ending (2026-12-25, "ENDING AFTER ENDURANCE" in the JAGEMU part). 8 racers since "8TH RACER DONE" (n/8, as the GB).
    - CHAMPIONSHIP RULES (2026-12-03, user: "vas-y pour les regles CHAMPIONSHIP"). GB (PyBoy from
      power-on, RAM diffs around the podiums): C1C4 = 1; 9 courses in a row whatever the place:
      card scene $24 + 3j, race $25 + 3j, podium $26 + 3j (0:0272), locations Oregon Hawaii Alaska
@@ -988,7 +994,7 @@ Next steps (user's list 2026-11-29, in this order):
      Too bad!" ($671f), "You are in number P position, with T points..." + "NUMBER n: name /
      Score: S points" x 8 ($6879: 8 = P, 9 = T, $18 - 2(n-1) name, $19 - 2(n-1) score); after the
      9th also "You finished the Championship in number P position. You have a total of T points."
-     ($6f6f), then the title (scene $3f unused). Names: bank 2 $46a6 (per GB id 6 language
+     ($6f6f), then the title (scene $3f: the ending if the player leads, 2026-12-25). Names: bank 2 $46a6 (per GB id 6 language
      pointers; $ff = next line; 0 Dastardly 1 Slag 2 Red Max 3 Penelope 4 Blast 5 Ant Hill Mob 6
      Perfect 7 Ruffcut). No TIME on the HUD (POS FIRST / n / LAST as ARCADE). A held: faster typing.
      Port:
