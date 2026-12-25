@@ -565,7 +565,7 @@ gbpid:	moveq	#1,d0
 	and.w	#7,d0
 	rts
 
-; STAND = GB ids by SCORES (highest first, ties: the lower id), PPOS / PTOT = the player's
+; STAND = GB ids by SCORES (highest first, ties: the higher id, GB 02:74f5), PPOS / PTOT = the player's
 stand:	lea	STAND,a2
 	moveq	#0,d6
 	moveq	#7,d5
@@ -577,7 +577,7 @@ stand:	lea	STAND,a2
 	bne.s	.nx
 	move.w	(a0),d0
 	cmp.w	d3,d0
-	ble.s	.nx
+	blt.s	.nx
 	move.w	d0,d3
 	move.w	d2,d4
 .nx:	addq.l	#2,a0

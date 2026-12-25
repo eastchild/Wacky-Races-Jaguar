@@ -997,7 +997,7 @@ Next steps (user's list 2026-11-29, in this order):
        1, ENDURANCE 2, CHAMPIONSHIP 3, TIME TRIAL 0). 1305 KB free.
      - road.s top3 ranks the 7 racers (TOP3 moved to $2160, 7 bytes). hud.s: no TIME for sets >= 2.
      - gbmenu.s: $214c = courses raced (0 = none), SCORES $2170 (8 words by GB id), champ: points
-       by TOP3 place (CHPTS), STAND (ids by score, ties: lower id), PPTS / PPOS / PTOT, podium
+       by TOP3 place (CHPTS), STAND (ids by score, ties: higher id), PPTS / PPOS / PTOT, podium
        (podbg + pplace + ptext 15/16, 17, after the 9th 18) -> next card or the title; quit (RESULT
        0) -> title. ptext: codes 7-$19 typed through subst (SUBBUF), a button held = 1 frame a
        character (the GB types fast with A held). 30_menu.py: PODMSG 15-18, PNAMES, CHAMPSLOTS.
